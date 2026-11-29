@@ -34,5 +34,5 @@ Real-time Q&A and asking while recording (P3-11/P3-12) remain Future and are not
 - Displays answer, confidence/abstention and citation quotes.
 - Timestamp citations can open the signed source-audio URL at the cited offset.
 - Ask requests now enqueue on the durable local-inference job API and poll for completion; no hosted API-to-PC Ollama connection is assumed.
-- Save-answer action is integrated with the owner-scoped API; mobile saved-answer browsing, report UI and unanswered/contradiction analysis UI remain pending. Semantic/vector retrieval is provided by the local API worker; end-to-end GPU validation remains pending.
+- Save-answer and saved-answer browse/delete UI are integrated with the owner-scoped API. Report UI and unanswered/contradiction analysis UI remain pending. Semantic/vector retrieval is provided by the local API worker; end-to-end GPU validation remains pending.
 - Android CI and physical-device testing on the final branch head remain required.
