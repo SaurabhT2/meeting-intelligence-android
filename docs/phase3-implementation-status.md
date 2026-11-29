@@ -33,5 +33,5 @@ Real-time Q&A and asking while recording (P3-11/P3-12) remain Future and are not
 - Backend client calls authenticated per-meeting or cross-meeting Ask endpoints.
 - Displays answer, confidence/abstention and citation quotes.
 - Timestamp citations can open the signed source-audio URL at the cited offset.
-- Saved answers, semantic/vector retrieval, reports and unanswered/contradiction analysis UI remain pending.
+- Save-answer action is integrated with the owner-scoped API; saved-answer browsing, semantic/vector retrieval, reports and unanswered/contradiction analysis UI remain pending.
 - Android CI and physical-device testing on the final branch head remain required.
