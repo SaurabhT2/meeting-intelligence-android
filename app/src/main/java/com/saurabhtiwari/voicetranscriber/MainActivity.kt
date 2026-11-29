@@ -734,6 +734,8 @@ private fun TranscribeContent(
     canTranscribe: Boolean
 ) {
     var showCloudConsent by remember { mutableStateOf(false) }
+    var selectedCloudModel by remember { mutableStateOf("medium") }
+    var customVocabulary by remember { mutableStateOf("") }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         WorkspaceCard {
