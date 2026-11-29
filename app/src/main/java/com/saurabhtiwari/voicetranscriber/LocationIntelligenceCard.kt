@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -36,7 +38,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 @Composable
-internal fun LocationIntelligenceCard(defaultMeetingId: String? = null) {
+internal fun LocationIntelligenceCard(
+    defaultMeetingId: String? = null,
+    availableMeetings: List<RecordingItem> = emptyList()
+) {
     val context = LocalContext.current
     val backend = remember { WorkspaceServices.from(context).backend }
     val capture = remember { OneShotMeetingLocationCapture(context) }
@@ -45,6 +50,7 @@ internal fun LocationIntelligenceCard(defaultMeetingId: String? = null) {
     var globalEnabled by remember { mutableStateOf(false) }
     var globalExact by remember { mutableStateOf(false) }
     var meetingId by remember { mutableStateOf("") }
+    var meetingPickerExpanded by remember { mutableStateOf(false) }
     var meetingEnabled by remember { mutableStateOf(false) }
     var meetingExact by remember { mutableStateOf(false) }
     var venue by remember { mutableStateOf("") }
@@ -244,6 +250,33 @@ internal fun LocationIntelligenceCard(defaultMeetingId: String? = null) {
                         }
                     }
                 )
+            }
+            if (availableMeetings.any { !it.isLocalOnly && !it.meetingId.isNullOrBlank() }) {
+                androidx.compose.foundation.layout.Box {
+                    OutlinedButton(onClick = { meetingPickerExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            availableMeetings.firstOrNull { it.meetingId == meetingId }?.title
+                                ?: "Choose a synced meeting"
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = meetingPickerExpanded,
+                        onDismissRequest = { meetingPickerExpanded = false }
+                    ) {
+                        availableMeetings.filter { !it.isLocalOnly && !it.meetingId.isNullOrBlank() }.forEach { item ->
+                            DropdownMenuItem(
+                                text = { Text(item.title) },
+                                onClick = {
+                                    meetingId = item.meetingId.orEmpty()
+                                    meetingEnabled = false
+                                    meetingExact = false
+                                    meetingPickerExpanded = false
+                                    refreshMeetingData()
+                                }
+                            )
+                        }
+                    }
+                }
             }
             OutlinedTextField(
                 value = meetingId,
