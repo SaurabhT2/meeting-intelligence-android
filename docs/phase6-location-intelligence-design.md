@@ -122,7 +122,7 @@ The roadmap does not specify a detailed schema, retention period, geocoding prov
 - Venue labels are user-entered. Reverse geocoding and third-party venue lookup are intentionally not implemented.
 - Travel timeline distances are straight-line estimates, not driving or walking routes.
 - API CI is green. Android CI is being rerun after a Kotlin compile correction; do not merge until its unit tests, lint, debug APK build and native-library alignment checks are green.
-- Web CI jobs have repeatedly ended before runner allocation (`runner_id: 0`, with no executed steps). ESLint, TypeScript, production build and Playwright therefore remain unverified. Vercel preview deployment is separately blocked by the account's daily deployment quota.
+- Web CI jobs have repeatedly ended before runner allocation (`runner_id: 0`, with no executed steps). ESLint, TypeScript, production build and Playwright therefore remain unverified. The API workflow's optional cross-repository browser-acceptance job is also skipped because `PHASE5_CROSS_REPO_TOKEN` is not configured. Vercel preview deployment is separately blocked by the account's daily deployment quota.
 - Keep the pull requests in draft until Android validation passes and Web CI can execute. Do not describe Phase 6 as release-complete until the client validation gates are green.
 
 The implementation preserves the roadmap privacy gate: exact GPS is never enabled by default, and location is not used for sensitive inferences.
