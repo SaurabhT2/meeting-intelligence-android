@@ -606,6 +606,12 @@ private fun MeetingWorkspaceScreen(
                     label = { Text("My Actions") }
                 )
                 NavigationBarItem(
+                    selected = vm.tab == WorkspaceTab.MEMORY,
+                    onClick = { vm.tab = WorkspaceTab.MEMORY; vm.refreshMemory() },
+                    icon = { androidx.compose.material3.Icon(Icons.Default.AutoAwesome, null) },
+                    label = { Text("Memory") }
+                )
+                NavigationBarItem(
                     selected = vm.tab == WorkspaceTab.ASK,
                     onClick = { vm.tab = WorkspaceTab.ASK },
                     icon = { androidx.compose.material3.Icon(Icons.Default.AutoAwesome, null) },
@@ -681,6 +687,12 @@ private fun MeetingWorkspaceScreen(
                         canTranscribe = vm.selectedUri != null && !recording.active
                     )
                 }
+                WorkspaceTab.MEMORY -> ExecutiveMemoryContent(
+                    briefing = vm.executiveMemoryBriefing,
+                    loading = vm.memoryLoading,
+                    error = vm.memoryError,
+                    onRefresh = vm::refreshMemory
+                )
                 WorkspaceTab.ASK -> ScrollingTab {
                     AskMeetingsContent(backend = WorkspaceServices.from(context).backend)
                 }
