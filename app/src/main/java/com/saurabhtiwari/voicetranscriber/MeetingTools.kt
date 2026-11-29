@@ -220,6 +220,8 @@ internal class HistoryTools(
     val selectedNotesTemplateId: String,
     val onSelectNotesTemplate: (String) -> Unit,
     val onCreateNotesTemplate: (String, String, List<String>) -> Unit,
+    val meetingAudioDownloadUrl: String?,
+    val onPrepareAudioDownload: () -> Unit,
     val meetingFolders: List<WorkspaceFolder>,
     val availableTags: List<WorkspaceTag>,
     val meetingFolderId: String?,
