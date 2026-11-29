@@ -161,19 +161,52 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
     var memoryError by mutableStateOf("")
         private set
 
-    fun refreshMemory() {
+    fun refreshMemory(period: String = "week") {
         if (memoryLoading) return
         viewModelScope.launch {
             memoryLoading = true
             memoryError = ""
             try {
-                executiveMemoryBriefing = backend.loadExecutiveMemoryBriefing()
+                executiveMemoryBriefing = backend.loadExecutiveMemoryBriefing(period)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 memoryError = describe(error, "Executive Memory could not be loaded.")
             } finally {
                 memoryLoading = false
+            }
+        }
+    }
+
+    fun reviewMemoryObservation(observationId: String, reviewState: String) {
+        viewModelScope.launch {
+            memoryError = ""
+            try {
+                backend.reviewMemoryObservation(observationId, reviewState)
+                refreshMemory(executiveMemoryBriefing?.period ?: "week")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                memoryError = describe(error, "Memory review could not be saved.")
+            }
+        }
+    }
+
+    fun updateMemoryDecision(decision: ExecutiveMemoryDecision, status: String) {
+        viewModelScope.launch {
+            memoryError = ""
+            try {
+                backend.updateMemoryDecision(
+                    decisionId = decision.id,
+                    expectedRevision = decision.currentRevision,
+                    status = status,
+                    changeNote = "Reviewed in the Android workspace."
+                )
+                refreshMemory(executiveMemoryBriefing?.period ?: "week")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                memoryError = describe(error, "Decision review could not be saved.")
             }
         }
     }
