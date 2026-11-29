@@ -1313,7 +1313,7 @@ private fun FollowUpDraftDialog(
 ) {
     var tone by remember { mutableStateOf("Professional") }
     var subject by remember(meetingTitle) { mutableStateOf("Follow-up: $meetingTitle") }
-    var body by remember(notes, tone) { mutableStateOf(buildFollowUpBody(meetingTitle, notes, tone)) }
+    var body by remember(notes) { mutableStateOf(buildFollowUpBody(meetingTitle, notes, tone)) }
     val context = LocalContext.current
     AlertDialog(
         onDismissRequest = onDismiss,
