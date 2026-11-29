@@ -90,14 +90,39 @@ All operations must validate meeting ownership server-side. Database policies mu
 The roadmap does not specify a detailed schema, retention period, geocoding provider, map provider, or exact consent wording. These must be decided and approved before implementing collection. The current Android architecture document describes the shared meeting API but does not define location endpoints. Confirm the backend repository and add the contract, migration and RLS tests there before wiring network sync in Android.
 
 
-## Implementation status — first Android increment
+## Implementation status — Phase 6 cross-client implementation
 
-- Added global opt-in, per-meeting consent and exact-location opt-in, backed by the authenticated API.
-- Added foreground one-shot location capture. Approximate coordinates are rounded by the client and API; exact coordinates require separate global and per-meeting consent and foreground fine permission.
-- Added start/end snapshot actions, optional user-entered venue labels, explicit map handoff, API-backed location search, account/project association, location-aware briefings, travel timeline, JSON export and independent per-meeting/all-location deletion.
-- Declared only coarse and fine location permissions. No background location permission, location foreground service, geofence or polling has been added.
-- The UI is currently surfaced on the Overview screen and asks for an existing meeting ID. It is not yet automatically wired to the recorder's start/stop lifecycle.
-- Snapshot data is stored in the shared Supabase-backed API and is available to authorized clients under owner-scoped RLS.
-- The API repository/schema/RLS work, account-level export/delete, search, customer/project association, location-aware briefing and travel timeline remain outstanding. Do not describe Phase 6 as complete.
+### Shared API and database
 
-The first client increment requires an existing synced meeting ID. Start/end snapshots are explicit user actions rather than background or automatic continuous capture. The shared API validates meeting ownership, global and per-meeting consent, exact precision, account/project entity ownership and independent deletion.
+- Added owner-scoped endpoints for global preferences, per-meeting consent, start/end snapshots, location search, account/project associations, location-aware briefings, travel timeline, export and independent deletion.
+- Added five location-specific tables with owner-scoped RLS, composite owner/meeting/entity foreign keys, consent and entity-type enforcement triggers, indexes and a SECURITY INVOKER search RPC executable only by the server-side service role.
+- Global location defaults to off. Exact precision defaults to off and requires separate global and per-meeting consent. Approximate coordinates are rounded to three decimal places and checked by a database constraint.
+- Disabling global location revokes meeting consents; re-enabling it does not restore them. Deleting location data does not delete meetings, transcripts, notes, decisions, commitments or audio.
+- Applied the additive Phase 6 migrations to the active Whisper Supabase project. API CI passed Ruff lint, Ruff format and pytest.
+
+### Android
+
+- Added a dedicated Places workspace and a synced-meeting picker.
+- Added global and per-meeting consent, separate exact-precision opt-in, one-shot foreground location capture with a 15-second timeout, manual venue labels and explicit start/end snapshot actions.
+- Approximate coordinates are rounded before upload. Exact precision is only labelled exact when fine permission is granted and the GPS provider is selected.
+- Added map handoff, location search, account/project entity pickers, location-aware briefing, travel timeline, JSON export and independent per-meeting/account-wide location deletion.
+- The app declares coarse and fine location permissions only. There is no background location permission, geofence, location service, polling or continuous tracking.
+- Recording and transcription remain independent of location permission or capture failure.
+
+### Web
+
+- Added an authenticated `/locations` workspace using the same API and owner-scoped data.
+- Added a synced-meeting picker, consent controls, one-shot browser location capture, manual venue labels, explicit start/end snapshots, OpenStreetMap handoff, search, account/project entity pickers, briefing context, travel timeline, JSON export and independent deletion.
+- Browser location permission is requested only after an explicit snapshot action; there is no background tracking or geofencing.
+
+### Remaining release gates and known limitations
+
+- Start/end snapshots are explicit user actions. They are not automatically attached to the recorder's start/stop lifecycle.
+- Location capture currently requires an online authenticated API call; there is no offline location-snapshot queue.
+- Venue labels are user-entered. Reverse geocoding and third-party venue lookup are intentionally not implemented.
+- Travel timeline distances are straight-line estimates, not driving or walking routes.
+- API CI is green. Android CI is being rerun after a Kotlin compile correction; do not merge until its unit tests, lint, debug APK build and native-library alignment checks are green.
+- Web CI jobs have repeatedly ended before runner allocation (`runner_id: 0`, with no executed steps). ESLint, TypeScript, production build and Playwright therefore remain unverified. Vercel preview deployment is separately blocked by the account's daily deployment quota.
+- Keep the pull requests in draft until Android validation passes and Web CI can execute. Do not describe Phase 6 as release-complete until the client validation gates are green.
+
+The implementation preserves the roadmap privacy gate: exact GPS is never enabled by default, and location is not used for sensitive inferences.
