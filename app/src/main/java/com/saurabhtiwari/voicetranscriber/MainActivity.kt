@@ -225,7 +225,7 @@ private fun AskMeetingsContent(backend: WorkspaceBackend) {
     ) {
         Text("Ask your meetings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text(
-            "Get source-grounded answers across your permitted meeting library. Add a meeting ID to limit the question to one meeting.",
+            "Get source-grounded answers across up to 20 permitted meeting candidates. Add a meeting ID to limit the question to one meeting.",
             style = MaterialTheme.typography.bodyMedium,
             color = Muted
         )
