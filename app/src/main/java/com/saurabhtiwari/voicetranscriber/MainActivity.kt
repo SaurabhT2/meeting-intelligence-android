@@ -703,7 +703,7 @@ private fun MeetingWorkspaceScreen(
                     onUpdateDecision = vm::updateMemoryDecision
                 )
                 WorkspaceTab.LOCATION -> ScrollingTab {
-                    LocationIntelligenceCard()
+                    LocationIntelligenceCard(availableMeetings = vm.history)
                 }
                 WorkspaceTab.ASK -> ScrollingTab {
                     AskMeetingsContent(backend = WorkspaceServices.from(context).backend)
@@ -721,7 +721,6 @@ private fun MeetingWorkspaceScreen(
                     )
                 }
                 WorkspaceTab.HISTORY -> Column(Modifier.weight(1f)) {
-                    vm.currentMeeting?.let { LocationIntelligenceCard(defaultMeetingId = it.meetingId, availableMeetings = vm.history) }
                     HistoryContent(
                     modifier = Modifier.weight(1f),
                     recordings = vm.history,
@@ -907,7 +906,6 @@ private fun OverviewContent(
                 Text("Open recording history")
             }
         }
-        LocationIntelligenceCard()
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             androidx.compose.material3.Icon(Icons.Default.Lock, null, tint = Green, modifier = Modifier.size(15.dp))
             Text("Private by design · Local audio stays on your device until you choose upload.", style = MaterialTheme.typography.labelSmall, color = Muted)
