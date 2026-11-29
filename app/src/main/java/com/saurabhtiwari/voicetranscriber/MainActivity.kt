@@ -495,6 +495,9 @@ private fun MeetingWorkspaceScreen(
                         onPlayFrom = vm::playFrom,
                         meetingMarks = vm.meetingMarks,
                         humanNotes = vm.humanNotes,
+                        notesTemplates = vm.notesTemplates,
+                        selectedNotesTemplateId = vm.selectedNotesTemplateId,
+                        onSelectNotesTemplate = vm::selectNotesTemplate,
                         meetingFolders = vm.meetingFolders,
                         availableTags = vm.availableTags,
                         meetingFolderId = vm.meetingFolderId,
@@ -1073,6 +1076,25 @@ private fun HistoryContent(
                         color = Muted,
                         style = MaterialTheme.typography.labelSmall
                     )
+                    var templateMenu by remember { mutableStateOf(false) }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Summary template", color = Muted, style = MaterialTheme.typography.labelSmall)
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick = { templateMenu = true }, enabled = !notesBusy) {
+                            Text(tools.notesTemplates.firstOrNull { it.id == tools.selectedNotesTemplateId }?.name ?: "General meeting")
+                        }
+                        DropdownMenu(expanded = templateMenu, onDismissRequest = { templateMenu = false }) {
+                            tools.notesTemplates.forEach { template ->
+                                DropdownMenuItem(
+                                    text = { Text(template.name) },
+                                    onClick = {
+                                        tools.onSelectNotesTemplate(template.id)
+                                        templateMenu = false
+                                    }
+                                )
+                            }
+                        }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = onLoadNotes, enabled = !notesBusy, modifier = Modifier.weight(1f)) {
                             Text("Load notes")
