@@ -74,6 +74,9 @@ internal fun LocationIntelligenceCard(
             meetingExact = false
             return
         }
+        snapshots = JSONArray()
+        meetingEnabled = false
+        meetingExact = false
         scope.launch {
             try {
                 val rows = backend.loadMeetingLocationSnapshots(meetingId.trim())
@@ -309,7 +312,7 @@ internal fun LocationIntelligenceCard(
             }
             OutlinedTextField(
                 value = meetingId,
-                onValueChange = { meetingId = it; meetingEnabled = false; meetingExact = false },
+                onValueChange = { meetingId = it; meetingEnabled = false; meetingExact = false; snapshots = JSONArray() },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 label = { Text("Meeting ID") },
