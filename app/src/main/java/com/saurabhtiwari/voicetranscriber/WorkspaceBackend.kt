@@ -964,6 +964,21 @@ class WorkspaceBackend(context: Context) {
         return JSONObject(response).toExecutiveMemoryBriefing()
     }
 
+    /** Loads owner-scoped account or project entities for explicit location association. */
+    suspend fun loadMemoryEntities(entityType: String): JSONArray = withContext(Dispatchers.IO) {
+        require(entityType in setOf("account", "project")) { "Choose an account or project." }
+        val url = Uri.parse(WorkspaceConfig.API_BASE_URL + "/api/v1/memory/entities")
+            .buildUpon()
+            .appendQueryParameter("entity_type", entityType)
+            .appendQueryParameter("limit", "200")
+            .build()
+            .toString()
+        val response = authed { token ->
+            requestText("GET", url, bearerToken = token)
+        }
+        JSONArray(response.ifBlank { "[]" })
+    }
+
     suspend fun reviewMemoryObservation(
         observationId: String,
         reviewState: String,
