@@ -201,6 +201,10 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         private set
     var meetingNotes by mutableStateOf<JSONObject?>(null)
         private set
+    var notesTemplates by mutableStateOf(emptyList<WorkspaceNotesTemplate>())
+        private set
+    var selectedNotesTemplateId by mutableStateOf("00000000-0000-0000-0000-000000000001")
+        private set
     var meetingMarks by mutableStateOf(emptyList<WorkspaceMeetingMark>())
         private set
     var humanNotes by mutableStateOf(emptyList<WorkspaceHumanNote>())
@@ -593,6 +597,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
     private fun showMeeting(meeting: MeetingDetail, extraKeys: List<String> = emptyList()) {
         currentMeeting = meeting
         currentLocalRecord = null
+        loadNotesTemplates()
         loadMeetingAnnotations(meeting.meetingId)
         onDetailChanged(AudioKeys.meeting(meeting.meetingId), meeting.title, extraKeys)
     }
@@ -877,6 +882,33 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         }
     }
 
+    fun loadNotesTemplates() {
+        if (notesTemplates.isNotEmpty()) return
+        viewModelScope.launch {
+            try {
+                val loaded = backend.loadNotesTemplates()
+                notesTemplates = loaded
+                if (loaded.none { it.id == selectedNotesTemplateId }) {
+                    selectedNotesTemplateId = loaded.firstOrNull {
+                        it.isBuiltin && it.name.equals("General meeting", ignoreCase = true)
+                    }?.id ?: loaded.firstOrNull()?.id ?: selectedNotesTemplateId
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                errorMessage = describe(error, "Summary templates could not be loaded.")
+            }
+        }
+    }
+
+    fun selectNotesTemplate(templateId: String) {
+        if (templateId == selectedNotesTemplateId) return
+        selectedNotesTemplateId = templateId
+        meetingNotes = null
+        meetingNotesStatus = ""
+        loadNotes()
+    }
+
     // ---- meeting notes ---------------------------------------------------------------------
 
     fun loadNotes() = runNotes(generate = false)
@@ -892,9 +924,13 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
             meetingNotesStatus = if (generate) "Queuing meeting notes on your PC…" else "Checking saved meeting notes…"
             try {
                 var response = if (generate) {
-                    backend.generateMeetingNotes(meetingId, regenerate = meetingNotes != null)
+                    backend.generateMeetingNotes(
+                        meetingId,
+                        selectedNotesTemplateId,
+                        regenerate = meetingNotes != null
+                    )
                 } else {
-                    val latest = backend.getMeetingNotesStatus(meetingId)
+                    val latest = backend.getMeetingNotesStatus(meetingId, selectedNotesTemplateId)
                     if (latest.optString("status") == "queued" || latest.optString("status") == "processing") {
                         latest
                     } else {
@@ -910,7 +946,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                     val jobId = response.optString("job_id").takeIf { it.isNotBlank() && it != "null" }
                     var jobStatus = response.optString("status")
                     if (jobStatus == "succeeded") {
-                        notes = backend.getMeetingNotes(meetingId).optJSONObject("notes")
+                        notes = backend.getMeetingNotes(meetingId, selectedNotesTemplateId).optJSONObject("notes")
                     } else if (jobId == null) {
                         throw IOException(
                             if (jobStatus == "not_started") "No saved notes exist yet. Generate notes to start."
@@ -928,7 +964,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                             jobStatus = response.optString("status")
                             when (jobStatus) {
                                 "succeeded" -> {
-                                    notes = backend.getMeetingNotes(meetingId).optJSONObject("notes")
+                                    notes = backend.getMeetingNotes(meetingId, selectedNotesTemplateId).optJSONObject("notes")
                                     break
                                 }
                                 "failed" -> throw IOException(
@@ -945,6 +981,15 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (error: HttpException) {
+                if (!generate && error.code == 404) {
+                    meetingNotes = null
+                    meetingNotesStatus = "No saved notes for this template yet. Generate notes to create one."
+                    errorMessage = ""
+                } else {
+                    errorMessage = describe(error, "Meeting notes could not be loaded.")
+                    meetingNotesStatus = ""
+                }
             } catch (error: Exception) {
                 errorMessage = describe(error, "Meeting notes could not be loaded.")
                 meetingNotesStatus = ""
