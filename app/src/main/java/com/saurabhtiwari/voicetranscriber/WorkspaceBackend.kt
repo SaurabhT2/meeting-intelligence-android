@@ -514,6 +514,26 @@ class WorkspaceBackend(context: Context) {
         }
     }
 
+    suspend fun askMeetings(question: String, meetingId: String? = null): JSONObject =
+        withContext(Dispatchers.IO) {
+            authed { token ->
+                val cleanQuestion = question.trim()
+                require(cleanQuestion.length >= 3) { "Enter a question with at least three characters." }
+                val path = if (meetingId.isNullOrBlank()) {
+                    "/api/v1/assistant/ask"
+                } else {
+                    "/api/v1/assistant/meetings/${URLEncoder.encode(meetingId, "UTF-8")}/ask"
+                }
+                requestJson(
+                    "POST",
+                    WorkspaceConfig.API_BASE_URL.trimEnd('/') + path,
+                    publicHeaders,
+                    token,
+                    JSONObject().put("question", cleanQuestion)
+                )
+            }
+        }
+
     suspend fun getMeetingAudioDownload(meetingId: String): JSONObject = authed { token ->
         requestJson(
             "GET",
