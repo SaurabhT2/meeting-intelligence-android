@@ -1,6 +1,7 @@
 package com.saurabhtiwari.voicetranscriber
 
 import org.json.JSONArray
+import org.json.JSONObject
 
 /** One row of "My recordings": a transcription job, a synced meeting, or a transcript only on this device. */
 data class RecordingItem(
@@ -47,6 +48,108 @@ data class WorkspaceActionItem(
     val createdAt: String,
     val completedAt: String?
 )
+
+data class ExecutiveMemorySummary(
+    val pendingDecisions: Int,
+    val openCommitments: Int,
+    val overdueCommitments: Int,
+    val dueSoonCommitments: Int,
+    val observationsToReview: Int,
+    val recentInteractions: Int
+)
+
+data class ExecutiveMemoryDecision(
+    val id: String,
+    val title: String,
+    val decisionText: String,
+    val status: String,
+    val sourceMeetingId: String?
+)
+
+data class ExecutiveMemoryCommitment(
+    val id: String,
+    val text: String,
+    val assignee: String?,
+    val dueDate: String?
+)
+
+data class ExecutiveMemoryObservation(
+    val id: String,
+    val content: String,
+    val sourceMeetingId: String?,
+    val evidenceStartSeconds: Double?
+)
+
+data class ExecutiveMemoryBriefing(
+    val period: String,
+    val summary: ExecutiveMemorySummary,
+    val pendingDecisions: List<ExecutiveMemoryDecision>,
+    val openCommitments: List<ExecutiveMemoryCommitment>,
+    val overdueCommitments: List<ExecutiveMemoryCommitment>,
+    val dueSoonCommitments: List<ExecutiveMemoryCommitment>,
+    val observationsToReview: List<ExecutiveMemoryObservation>
+)
+
+fun JSONObject.toExecutiveMemoryBriefing(): ExecutiveMemoryBriefing {
+    val summary = optJSONObject("summary") ?: JSONObject()
+    fun JSONObject.nullableString(key: String): String? =
+        if (isNull(key)) null else optString(key).takeIf { it.isNotBlank() && it != "null" }
+    fun JSONObject.nullableDouble(key: String): Double? =
+        if (isNull(key) || !has(key)) null else optDouble(key)
+    fun decisions(key: String): List<ExecutiveMemoryDecision> {
+        val rows = optJSONArray(key) ?: JSONArray()
+        return (0 until rows.length()).mapNotNull { index ->
+            rows.optJSONObject(index)?.let { row ->
+                ExecutiveMemoryDecision(
+                    id = row.optString("id"),
+                    title = row.optString("title"),
+                    decisionText = row.optString("decision_text"),
+                    status = row.optString("status"),
+                    sourceMeetingId = row.nullableString("source_meeting_id")
+                )
+            }
+        }
+    }
+    fun commitments(key: String): List<ExecutiveMemoryCommitment> {
+        val rows = optJSONArray(key) ?: JSONArray()
+        return (0 until rows.length()).mapNotNull { index ->
+            rows.optJSONObject(index)?.let { row ->
+                ExecutiveMemoryCommitment(
+                    id = row.optString("id"),
+                    text = row.optString("text"),
+                    assignee = row.nullableString("assignee"),
+                    dueDate = row.nullableString("due_date")
+                )
+            }
+        }
+    }
+    val observations = optJSONArray("observations_to_review") ?: JSONArray()
+    return ExecutiveMemoryBriefing(
+        period = optString("period", "week"),
+        summary = ExecutiveMemorySummary(
+            pendingDecisions = summary.optInt("pending_decisions"),
+            openCommitments = summary.optInt("open_commitments"),
+            overdueCommitments = summary.optInt("overdue_commitments"),
+            dueSoonCommitments = summary.optInt("due_soon_commitments"),
+            observationsToReview = summary.optInt("observations_to_review"),
+            recentInteractions = summary.optInt("recent_interactions")
+        ),
+        pendingDecisions = decisions("pending_decisions"),
+        openCommitments = commitments("open_commitments"),
+        overdueCommitments = commitments("overdue_commitments"),
+        dueSoonCommitments = commitments("due_soon_commitments"),
+        observationsToReview = (0 until observations.length()).mapNotNull { index ->
+            observations.optJSONObject(index)?.let { row ->
+                ExecutiveMemoryObservation(
+                    id = row.optString("id"),
+                    content = row.optString("content"),
+                    sourceMeetingId = row.nullableString("source_meeting_id"),
+                    evidenceStartSeconds = row.nullableDouble("evidence_start_seconds")
+                )
+            }
+        }
+    )
+}
 
 data class WorkspaceMeetingMark(
     val id: String,
