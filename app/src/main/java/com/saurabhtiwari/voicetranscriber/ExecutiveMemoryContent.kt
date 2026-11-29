@@ -105,6 +105,7 @@ fun ExecutiveMemoryContent(
                     Column(modifier = Modifier.padding(vertical = 6.dp)) {
                         Text(item.content, style = MaterialTheme.typography.bodyMedium)
                         Text("Meeting ${item.sourceMeetingId ?: "—"}", style = MaterialTheme.typography.labelSmall)
+                        item.entityId?.let { Text("Suggested entity: $it", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary) }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(onClick = { onReviewObservation(item.id, "confirmed") }) { Text("Confirm") }
                             OutlinedButton(onClick = { onReviewObservation(item.id, "rejected") }) { Text("Reject") }
