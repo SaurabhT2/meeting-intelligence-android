@@ -201,6 +201,10 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         private set
     var meetingNotes by mutableStateOf<JSONObject?>(null)
         private set
+    var meetingMarks by mutableStateOf(emptyList<WorkspaceMeetingMark>())
+        private set
+    var humanNotes by mutableStateOf(emptyList<WorkspaceHumanNote>())
+        private set
 
     /** Speaker names chosen on this device for the open meeting (server labels are never changed). */
     var speakerAliases by mutableStateOf<Map<String, String>>(emptyMap())
@@ -581,6 +585,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
     private fun showMeeting(meeting: MeetingDetail, extraKeys: List<String> = emptyList()) {
         currentMeeting = meeting
         currentLocalRecord = null
+        loadMeetingAnnotations(meeting.meetingId)
         onDetailChanged(AudioKeys.meeting(meeting.meetingId), meeting.title, extraKeys)
     }
 
@@ -618,6 +623,8 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         currentLocalRecord = null
         meetingNotes = null
         meetingNotesStatus = ""
+        meetingMarks = emptyList()
+        humanNotes = emptyList()
         speakerAliases = emptyMap()
     }
 
@@ -909,6 +916,51 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                 meetingNotesStatus = ""
             } finally {
                 notesBusy = false
+            }
+        }
+    }
+
+    private fun loadMeetingAnnotations(meetingId: String) {
+        viewModelScope.launch {
+            try {
+                meetingMarks = backend.loadMeetingMarks(meetingId)
+                humanNotes = backend.loadHumanNotes(meetingId)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                // The transcript remains usable if optional annotations are unavailable.
+                errorMessage = describe(error, "Meeting annotations could not be loaded.")
+            }
+        }
+    }
+
+    fun addCurrentBookmark() {
+        val meetingId = currentMeeting?.meetingId ?: return
+        val positionSeconds = playerState.value.positionMs.coerceAtLeast(0) / 1000.0
+        viewModelScope.launch {
+            try {
+                val mark = backend.createMeetingMark(meetingId, positionSeconds)
+                meetingMarks = (meetingMarks + mark).sortedBy { it.startSeconds }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                errorMessage = describe(error, "Bookmark could not be saved.")
+            }
+        }
+    }
+
+    fun addHumanNote(body: String) {
+        val meetingId = currentMeeting?.meetingId ?: return
+        if (body.isBlank()) return
+        val positionSeconds = playerState.value.positionMs.coerceAtLeast(0) / 1000.0
+        viewModelScope.launch {
+            try {
+                val note = backend.createHumanNote(meetingId, body, positionSeconds)
+                humanNotes = humanNotes + note
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                errorMessage = describe(error, "Meeting note could not be saved.")
             }
         }
     }
