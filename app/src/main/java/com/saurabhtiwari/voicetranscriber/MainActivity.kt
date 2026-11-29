@@ -381,6 +381,12 @@ private fun MeetingWorkspaceScreen(
                     icon = { androidx.compose.material3.Icon(Icons.Default.LibraryMusic, null) },
                     label = { Text("My recordings") }
                 )
+                NavigationBarItem(
+                    selected = vm.tab == WorkspaceTab.ACTIONS,
+                    onClick = { vm.tab = WorkspaceTab.ACTIONS; vm.refreshActions() },
+                    icon = { androidx.compose.material3.Icon(Icons.Default.CheckCircle, null) },
+                    label = { Text("My Actions") }
+                )
             }
         }
     ) { padding ->
@@ -1279,7 +1285,7 @@ private fun StatusPill(status: String) {
 }
 
 @Composable
-private fun InfoMessage(
+internal fun InfoMessage(
     message: String,
     background: Color,
     foreground: Color,
