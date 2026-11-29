@@ -96,10 +96,12 @@ class LocationSnapshotRepository(context: Context) {
         .put("snapshots", JSONArray().also { rows -> list().forEach { rows.put(it.toJson()) } })
         .toString(2)
 
-    private fun readJson(): JSONArray = try {
-        val encrypted = prefs.getString(KEY_SNAPSHOTS, null) ?: return JSONArray()
-        JSONArray(decrypt(encrypted))
-    } catch (_: Exception) { JSONArray() }
+    private fun readJson(): JSONArray {
+        return try {
+            val encrypted = prefs.getString(KEY_SNAPSHOTS, null) ?: return JSONArray()
+            JSONArray(decrypt(encrypted))
+        } catch (_: Exception) { JSONArray() }
+    }
 
     private fun encrypt(plainText: String): String {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
