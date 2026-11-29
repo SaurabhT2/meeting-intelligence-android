@@ -769,19 +769,56 @@ class WorkspaceBackend(context: Context) {
         }.getString("meeting_id")
     }
 
-    suspend fun getMeetingNotes(meetingId: String): JSONObject = authed { token ->
-        requestJson("GET", WorkspaceConfig.API_BASE_URL + "/api/v1/meetings/$meetingId/notes", bearerToken = token)
+    suspend fun loadNotesTemplates(): List<WorkspaceNotesTemplate> = authed { token ->
+        val response = requestText(
+            "GET",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/notes/templates",
+            bearerToken = token
+        )
+        val rows = JSONArray(response.ifBlank { "[]" })
+        (0 until rows.length()).mapNotNull { index ->
+            rows.optJSONObject(index)?.let { row ->
+                WorkspaceNotesTemplate(
+                    id = row.getString("id"),
+                    name = row.getString("name"),
+                    description = row.optString("description"),
+                    isBuiltin = row.optBoolean("is_builtin")
+                )
+            }
+        }
     }
 
-    suspend fun generateMeetingNotes(meetingId: String, regenerate: Boolean = false): JSONObject = authed { token ->
+    suspend fun getMeetingNotes(meetingId: String, templateId: String): JSONObject = authed { token ->
+        val url = Uri.parse(WorkspaceConfig.API_BASE_URL + "/api/v1/meetings/$meetingId/notes")
+            .buildUpon()
+            .appendQueryParameter("template_id", templateId)
+            .build()
+            .toString()
+        requestJson("GET", url, bearerToken = token)
+    }
+
+    suspend fun generateMeetingNotes(
+        meetingId: String,
+        templateId: String,
+        regenerate: Boolean = false
+    ): JSONObject = authed { token ->
         requestJson(
-            "POST", WorkspaceConfig.API_BASE_URL + "/api/v1/meetings/$meetingId/notes",
-            bearerToken = token, body = JSONObject().put("regenerate", regenerate)
+            "POST",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/meetings/$meetingId/notes",
+            bearerToken = token,
+            body = JSONObject()
+                .put("template_id", templateId)
+                .put("regenerate", regenerate)
         )
     }
 
-    suspend fun getMeetingNotesStatus(meetingId: String): JSONObject = authed { token ->
-        requestJson("GET", WorkspaceConfig.API_BASE_URL + "/api/v1/meetings/$meetingId/notes/status", bearerToken = token)
+    suspend fun getMeetingNotesStatus(meetingId: String, templateId: String): JSONObject = authed { token ->
+        val url = Uri.parse(WorkspaceConfig.API_BASE_URL + "/api/v1/meetings/$meetingId/notes/status")
+            .buildUpon()
+            .appendQueryParameter("template_id", templateId)
+            .build()
+            .toString()
+        requestJson("GET", url, bearerToken = token)
     }
 
     suspend fun getMeetingNotesJob(meetingId: String, jobId: String): JSONObject = authed { token ->
@@ -1014,6 +1051,13 @@ class WorkspaceBackend(context: Context) {
             connection.disconnect()
         }
     }
+
+    private fun JSONObject.toWorkspaceNotesTemplate() = WorkspaceNotesTemplate(
+        id = getString("id"),
+        name = getString("name"),
+        description = optString("description"),
+        isBuiltin = optBoolean("is_builtin")
+    )
 
     private fun JSONObject.toWorkspaceFolder() = WorkspaceFolder(
         id = getString("id"),
