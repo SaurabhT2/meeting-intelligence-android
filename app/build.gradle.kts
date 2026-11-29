@@ -23,7 +23,7 @@ android {
         ndk { abiFilters += whisperAbis }
         buildConfigField("String", "SUPABASE_URL", "\"${prop("SUPABASE_URL", "https://nxkooahxizfbqgrsnvjd.supabase.co")}\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"${prop("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_koyJPGKQ2uWe_wO_KHBQ0A_od49hFdP")}\"")
-        buildConfigField("String", "API_BASE_URL", "\"${prop("API_BASE_URL", "https://whisper-platform-api-git-feature-phase2-pr-18f075-saurabhtiwari.vercel.app")}\"")
+        buildConfigField("String", "API_BASE_URL", "\"${prop("API_BASE_URL", "https://whisper-platform-api-git-feature-phase3-co-f77106-saurabhtiwari.vercel.app")}\"")
     }
 
     // Release signing is configured from the environment (CI secrets); nothing secret is committed.
@@ -45,7 +45,7 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Point release builds at the production API with -PRELEASE_API_BASE_URL=https://...
-            buildConfigField("String", "API_BASE_URL", "\"${prop("RELEASE_API_BASE_URL", prop("API_BASE_URL", "https://whisper-platform-api-git-feature-phase2-pr-18f075-saurabhtiwari.vercel.app"))}\"")
+            buildConfigField("String", "API_BASE_URL", "\"${prop("RELEASE_API_BASE_URL", "")}\"")
             signingConfig = signingConfigs.getByName("release").takeIf { it.storeFile != null }
         }
     }
