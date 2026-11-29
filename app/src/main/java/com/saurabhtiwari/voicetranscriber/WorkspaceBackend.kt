@@ -510,6 +510,101 @@ class WorkspaceBackend(context: Context) {
         }
     }
 
+    suspend fun loadFolders(): List<WorkspaceFolder> {
+        val response = authed { token ->
+            requestText(
+                "GET",
+                WorkspaceConfig.API_BASE_URL + "/api/v1/library/folders",
+                bearerToken = token
+            )
+        }
+        val rows = JSONArray(response.ifBlank { "[]" })
+        return (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.toWorkspaceFolder() }
+    }
+
+    suspend fun createFolder(name: String): WorkspaceFolder = authed { token ->
+        requestJson(
+            "POST",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/library/folders",
+            bearerToken = token,
+            body = JSONObject().put("name", name.trim())
+        ).toWorkspaceFolder()
+    }
+
+    suspend fun getMeetingFolder(meetingId: String): String? = authed { token ->
+        requestJson(
+            "GET",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/library/meetings/$meetingId/folder",
+            bearerToken = token
+        ).optNullableString("folder_id")
+    }
+
+    suspend fun setMeetingFolder(meetingId: String, folderId: String?) {
+        authed { token ->
+            requestJson(
+                "PUT",
+                WorkspaceConfig.API_BASE_URL + "/api/v1/library/meetings/$meetingId/folder",
+                bearerToken = token,
+                body = JSONObject().put("folder_id", folderId ?: JSONObject.NULL)
+            )
+        }
+    }
+
+    suspend fun loadTags(): List<WorkspaceTag> {
+        val response = authed { token ->
+            requestText(
+                "GET",
+                WorkspaceConfig.API_BASE_URL + "/api/v1/library/tags",
+                bearerToken = token
+            )
+        }
+        val rows = JSONArray(response.ifBlank { "[]" })
+        return (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.toWorkspaceTag() }
+    }
+
+    suspend fun createTag(name: String, color: String? = null): WorkspaceTag = authed { token ->
+        requestJson(
+            "POST",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/library/tags",
+            bearerToken = token,
+            body = JSONObject()
+                .put("name", name.trim())
+                .put("color", color ?: JSONObject.NULL)
+        ).toWorkspaceTag()
+    }
+
+    suspend fun loadMeetingTags(meetingId: String): List<WorkspaceTag> {
+        val response = authed { token ->
+            requestText(
+                "GET",
+                WorkspaceConfig.API_BASE_URL + "/api/v1/library/meetings/$meetingId/tags",
+                bearerToken = token
+            )
+        }
+        val rows = JSONArray(response.ifBlank { "[]" })
+        return (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.toWorkspaceTag() }
+    }
+
+    suspend fun assignMeetingTag(meetingId: String, tagId: String) {
+        authed { token ->
+            requestText(
+                "POST",
+                WorkspaceConfig.API_BASE_URL + "/api/v1/library/meetings/$meetingId/tags/$tagId",
+                bearerToken = token
+            )
+        }
+    }
+
+    suspend fun unassignMeetingTag(meetingId: String, tagId: String) {
+        authed { token ->
+            requestText(
+                "DELETE",
+                WorkspaceConfig.API_BASE_URL + "/api/v1/library/meetings/$meetingId/tags/$tagId",
+                bearerToken = token
+            )
+        }
+    }
+
     /** Loads and saves timestamped bookmarks and human notes for one meeting. */
     suspend fun loadMeetingMarks(meetingId: String): List<WorkspaceMeetingMark> {
         val response = authed { token ->
@@ -919,6 +1014,17 @@ class WorkspaceBackend(context: Context) {
             connection.disconnect()
         }
     }
+
+    private fun JSONObject.toWorkspaceFolder() = WorkspaceFolder(
+        id = getString("id"),
+        name = getString("name")
+    )
+
+    private fun JSONObject.toWorkspaceTag() = WorkspaceTag(
+        id = getString("id"),
+        name = getString("name"),
+        color = optNullableString("color")
+    )
 
     private fun JSONObject.toWorkspaceMeetingMark() = WorkspaceMeetingMark(
         id = getString("id"),
