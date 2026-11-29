@@ -412,7 +412,7 @@ private fun MeetingWorkspaceScreen(
                         onHistory = { vm.tab = WorkspaceTab.HISTORY; vm.refreshHistory() },
                         autoGenerateNotes = vm.autoGenerateNotes,
                         preferencesLoading = vm.preferencesLoading,
-                        onAutoGenerateNotesChange = vm::setAutoGenerateNotes
+                        onAutoGenerateNotesChange = vm::updateAutoGenerateNotes
                     )
                 }
                 WorkspaceTab.TRANSCRIBE -> ScrollingTab {
