@@ -84,6 +84,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -188,6 +189,113 @@ private fun LoadingScreen(message: String) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
             CircularProgressIndicator(color = Blue)
             Text(message, color = Muted, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+
+@Composable
+private fun AskMeetingsContent(backend: WorkspaceBackend) {
+    var question by remember { mutableStateOf("") }
+    var meetingId by remember { mutableStateOf("") }
+    var answer by remember { mutableStateOf<JSONObject?>(null) }
+    var error by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("Ask your meetings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(
+            "Get source-grounded answers across your permitted meeting library. Add a meeting ID to limit the question to one meeting.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = Muted
+        )
+        OutlinedTextField(
+            value = question,
+            onValueChange = { question = it },
+            label = { Text("Your question") },
+            placeholder = { Text("What decisions did we make about the launch?") },
+            modifier = Modifier.fillMaxWidth(),
+            minLines = 3,
+            maxLines = 5
+        )
+        OutlinedTextField(
+            value = meetingId,
+            onValueChange = { meetingId = it },
+            label = { Text("Meeting ID (optional)") },
+            placeholder = { Text("Ask across all meetings if blank") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+        Button(
+            onClick = {
+                scope.launch {
+                    busy = true
+                    error = ""
+                    answer = null
+                    try {
+                        answer = backend.askMeetings(question, meetingId.trim().ifBlank { null })
+                    } catch (failure: Exception) {
+                        error = failure.message ?: "Unable to ask your meetings."
+                    } finally {
+                        busy = false
+                    }
+                }
+            },
+            enabled = !busy && question.trim().length >= 3,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+            else androidx.compose.material3.Icon(Icons.Default.AutoAwesome, null)
+            Spacer(Modifier.width(8.dp))
+            Text(if (busy) "Searching meetings…" else "Ask meetings")
+        }
+        if (error.isNotBlank()) InfoMessage(error, Color(0xFFFFEEEE), Color(0xFFB33C46))
+        answer?.let { response ->
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Answer", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(response.optString("answer"))
+                    Text(
+                        if (response.optBoolean("abstained")) "Insufficient evidence" else
+                            "Confidence: " + response.optString("confidence", "low"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Muted
+                    )
+                    val citations = response.optJSONArray("citations") ?: org.json.JSONArray()
+                    for (index in 0 until citations.length()) {
+                        val citation = citations.optJSONObject(index) ?: continue
+                        Card(colors = CardDefaults.cardColors(containerColor = BlueTint)) {
+                            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(citation.optString("title", "Meeting evidence"), fontWeight = FontWeight.SemiBold)
+                                Text("“" + citation.optString("quote") + "”", style = MaterialTheme.typography.bodySmall)
+                                val seconds = citation.optDouble("start_seconds", Double.NaN)
+                                if (!seconds.isNaN()) {
+                                    OutlinedButton(onClick = {
+                                        scope.launch {
+                                            try {
+                                                val audio = backend.getMeetingAudioDownload(citation.getString("meeting_id"))
+                                                val url = audio.getString("url") + "#t=" + seconds.toInt()
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                            } catch (failure: Exception) {
+                                                error = failure.message ?: "Unable to open source audio."
+                                            }
+                                        }
+                                    }) {
+                                        androidx.compose.material3.Icon(Icons.Default.PlayArrow, null)
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Play source at ${seconds.toInt()}s")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -388,6 +496,12 @@ private fun MeetingWorkspaceScreen(
                     icon = { androidx.compose.material3.Icon(Icons.Default.CheckCircle, null) },
                     label = { Text("My Actions") }
                 )
+                NavigationBarItem(
+                    selected = vm.tab == WorkspaceTab.ASK,
+                    onClick = { vm.tab = WorkspaceTab.ASK },
+                    icon = { androidx.compose.material3.Icon(Icons.Default.AutoAwesome, null) },
+                    label = { Text("Ask") }
+                )
             }
         }
     ) { padding ->
@@ -457,6 +571,9 @@ private fun MeetingWorkspaceScreen(
                         onCancelCloud = { vm.cancelSharedGpuTranscription() },
                         canTranscribe = vm.selectedUri != null && !recording.active
                     )
+                }
+                WorkspaceTab.ASK -> ScrollingTab {
+                    AskMeetingsContent(backend = WorkspaceServices.from(context).backend)
                 }
                 WorkspaceTab.ACTIONS -> Column(Modifier.weight(1f)) {
                     ActionsContent(
