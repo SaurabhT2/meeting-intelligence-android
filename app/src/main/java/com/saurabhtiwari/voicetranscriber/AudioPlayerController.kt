@@ -2,6 +2,7 @@ package com.saurabhtiwari.voicetranscriber
 
 import android.media.AudioAttributes
 import android.media.MediaPlayer
+import android.media.PlaybackParams
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -18,6 +19,7 @@ data class PlayerState(
     val playing: Boolean = false,
     val positionMs: Int = 0,
     val durationMs: Int = 0,
+    val speed: Float = 1f,
     val error: String = ""
 )
 
@@ -110,6 +112,19 @@ class AudioPlayerController(private val scope: CoroutineScope) {
         }
     }
 
+    /** Changes playback speed without changing the current play/pause state. */
+    fun setSpeed(speed: Float) {
+        require(speed in SUPPORTED_SPEEDS) { "Unsupported playback speed." }
+        val active = player ?: return
+        if (!prepared) return
+        try {
+            active.playbackParams = active.playbackParams.setSpeed(speed)
+            mutableState.update { it.copy(speed = speed) }
+        } catch (_: IllegalStateException) {
+            fail("Playback speed could not be changed.")
+        }
+    }
+
     /** Starts playing at the moment a transcript line begins (see [Playback.seekTargetMs]). */
     fun playFrom(startSeconds: Double) {
         if (!prepared) return
@@ -173,5 +188,6 @@ class AudioPlayerController(private val scope: CoroutineScope) {
 
     private companion object {
         const val POSITION_POLL_MS = 250L
+        val SUPPORTED_SPEEDS = setOf(0.75f, 1f, 1.25f, 1.5f, 2f)
     }
 }
