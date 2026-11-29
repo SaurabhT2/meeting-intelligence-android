@@ -13,6 +13,7 @@ import androidx.core.content.ContextCompat
 import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
 enum class LocationBoundary { START, END }
@@ -55,6 +56,7 @@ class OneShotMeetingLocationCapture(private val context: Context) {
         }
 
         val result = try {
+            withTimeoutOrNull(15_000L) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 suspendCancellableCoroutine<Location?> { continuation ->
                     val signal = CancellationSignal()
@@ -87,6 +89,7 @@ class OneShotMeetingLocationCapture(private val context: Context) {
                         if (continuation.isActive) continuation.resume(null)
                     }
                 }
+            }
             }
         } catch (_: Exception) {
             null
