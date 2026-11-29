@@ -203,6 +203,10 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         private set
     var notesTemplates by mutableStateOf(emptyList<WorkspaceNotesTemplate>())
         private set
+    var autoGenerateNotes by mutableStateOf(false)
+        private set
+    var preferencesLoading by mutableStateOf(false)
+        private set
     var selectedNotesTemplateId by mutableStateOf("00000000-0000-0000-0000-000000000001")
         private set
     var meetingMarks by mutableStateOf(emptyList<WorkspaceMeetingMark>())
@@ -245,7 +249,41 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
 
     // ---- lifecycle -------------------------------------------------------------------------
 
+    fun loadMeetingIntelligencePreferences() {
+        if (preferencesLoading) return
+        viewModelScope.launch {
+            preferencesLoading = true
+            try {
+                autoGenerateNotes = backend.getMeetingIntelligencePreferences()
+                    .optBoolean("auto_generate_notes", false)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                errorMessage = describe(error, "Workspace preferences could not be loaded.")
+            } finally {
+                preferencesLoading = false
+            }
+        }
+    }
+
+    fun setAutoGenerateNotes(enabled: Boolean) {
+        viewModelScope.launch {
+            val previous = autoGenerateNotes
+            autoGenerateNotes = enabled
+            try {
+                backend.updateAutoGenerateNotes(enabled)
+            } catch (cancelled: CancellationException) {
+                autoGenerateNotes = previous
+                throw cancelled
+            } catch (error: Exception) {
+                autoGenerateNotes = previous
+                errorMessage = describe(error, "Automatic notes preference could not be saved.")
+            }
+        }
+    }
+
     fun onScreenEntered() {
+        loadMeetingIntelligencePreferences()
         refreshHistory()
         refreshActions()
         triggerSync()
