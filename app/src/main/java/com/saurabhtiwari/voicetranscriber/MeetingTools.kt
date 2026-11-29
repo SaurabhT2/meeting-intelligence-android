@@ -62,6 +62,82 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 @Composable
+internal fun MeetingOrganization(
+    folders: List<WorkspaceFolder>,
+    tags: List<WorkspaceTag>,
+    selectedFolderId: String?,
+    selectedTags: List<WorkspaceTag>,
+    onFolderChange: (String?) -> Unit,
+    onCreateFolder: (String) -> Unit,
+    onCreateTag: (String) -> Unit,
+    onToggleTag: (WorkspaceTag) -> Unit
+) {
+    var folderMenu by remember { mutableStateOf(false) }
+    var addingFolder by remember { mutableStateOf(false) }
+    var addingTag by remember { mutableStateOf(false) }
+    val selectedFolder = folders.firstOrNull { it.id == selectedFolderId }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Folder", color = Muted, style = MaterialTheme.typography.labelSmall)
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = { folderMenu = true }) {
+                Text(selectedFolder?.name ?: "Unfiled")
+            }
+            TextButton(onClick = { addingFolder = true }) { Text("New folder") }
+            DropdownMenu(expanded = folderMenu, onDismissRequest = { folderMenu = false }) {
+                DropdownMenuItem(
+                    text = { Text("Unfiled") },
+                    onClick = { onFolderChange(null); folderMenu = false }
+                )
+                folders.forEach { folder ->
+                    DropdownMenuItem(
+                        text = { Text(folder.name) },
+                        onClick = { onFolderChange(folder.id); folderMenu = false }
+                    )
+                }
+            }
+        }
+        Text("Tags", color = Muted, style = MaterialTheme.typography.labelSmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            tags.forEach { tag ->
+                FilterChip(
+                    selected = selectedTags.any { it.id == tag.id },
+                    onClick = { onToggleTag(tag) },
+                    label = { Text(tag.name) }
+                )
+            }
+            TextButton(onClick = { addingTag = true }) { Text("+ Tag") }
+        }
+    }
+    if (addingFolder) {
+        TextInputDialog(
+            title = "Create folder",
+            label = "Folder name",
+            initial = "",
+            confirmLabel = "Create",
+            singleLine = true,
+            allowBlank = false,
+            maxLength = 120,
+            onConfirm = { onCreateFolder(it); addingFolder = false },
+            onDismiss = { addingFolder = false }
+        )
+    }
+    if (addingTag) {
+        TextInputDialog(
+            title = "Create tag",
+            label = "Tag name",
+            initial = "",
+            confirmLabel = "Create",
+            singleLine = true,
+            allowBlank = false,
+            maxLength = 60,
+            onConfirm = { onCreateTag(it); addingTag = false },
+            onDismiss = { addingTag = false }
+        )
+    }
+}
+
+@Composable
 internal fun MeetingAnnotations(
     marks: List<WorkspaceMeetingMark>,
     notes: List<WorkspaceHumanNote>,
@@ -138,6 +214,14 @@ internal class HistoryTools(
     val onPlayFrom: (Double) -> Unit,
     val meetingMarks: List<WorkspaceMeetingMark>,
     val humanNotes: List<WorkspaceHumanNote>,
+    val meetingFolders: List<WorkspaceFolder>,
+    val availableTags: List<WorkspaceTag>,
+    val meetingFolderId: String?,
+    val meetingTags: List<WorkspaceTag>,
+    val onFolderChange: (String?) -> Unit,
+    val onCreateFolder: (String) -> Unit,
+    val onCreateTag: (String) -> Unit,
+    val onToggleTag: (WorkspaceTag) -> Unit,
     val onAddBookmark: () -> Unit,
     val onAddHumanNote: (String) -> Unit,
     val speakerAliases: Map<String, String>,
