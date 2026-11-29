@@ -207,6 +207,8 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         private set
     var preferencesLoading by mutableStateOf(false)
         private set
+    var meetingAudioDownloadUrl by mutableStateOf<String?>(null)
+        private set
     var selectedNotesTemplateId by mutableStateOf("00000000-0000-0000-0000-000000000001")
         private set
     var meetingMarks by mutableStateOf(emptyList<WorkspaceMeetingMark>())
@@ -248,6 +250,23 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
     }
 
     // ---- lifecycle -------------------------------------------------------------------------
+
+    fun prepareMeetingAudioDownload() {
+        val meetingId = currentMeeting?.meetingId ?: return
+        viewModelScope.launch {
+            try {
+                meetingAudioDownloadUrl = backend.getMeetingAudioDownload(meetingId).optString("url")
+                    .takeIf { it.isNotBlank() }
+                if (meetingAudioDownloadUrl == null) {
+                    errorMessage = "Original audio is not available for download."
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                errorMessage = describe(error, "Original audio could not be prepared for download.")
+            }
+        }
+    }
 
     fun loadMeetingIntelligencePreferences() {
         if (preferencesLoading) return
