@@ -64,3 +64,14 @@ data class WorkspaceHumanNote(
     val body: String,
     val createdAt: String
 )
+
+data class WorkspaceFolder(
+    val id: String,
+    val name: String
+)
+
+data class WorkspaceTag(
+    val id: String,
+    val name: String,
+    val color: String?
+)
