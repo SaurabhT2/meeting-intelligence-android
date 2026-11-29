@@ -498,6 +498,117 @@ class WorkspaceBackend(context: Context) {
         if (rowCount(deleted) == 0) throw IOException("This job could not be removed.")
     }
 
+    /** Loads and saves timestamped bookmarks and human notes for one meeting. */
+    suspend fun loadMeetingMarks(meetingId: String): List<WorkspaceMeetingMark> {
+        val response = authed { token ->
+            requestText(
+                "GET",
+                WorkspaceConfig.API_BASE_URL + "/api/v1/library/meetings/$meetingId/marks",
+                bearerToken = token
+            )
+        }
+        val rows = JSONArray(response.ifBlank { "[]" })
+        return (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.toWorkspaceMeetingMark() }
+    }
+
+    suspend fun createMeetingMark(
+        meetingId: String,
+        startSeconds: Double,
+        label: String = "Bookmark"
+    ): WorkspaceMeetingMark = authed { token ->
+        requestJson(
+            "POST",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/library/meetings/$meetingId/marks",
+            bearerToken = token,
+            body = JSONObject()
+                .put("start_seconds", startSeconds.coerceAtLeast(0.0))
+                .put("kind", "bookmark")
+                .put("label", label)
+        ).toWorkspaceMeetingMark()
+    }
+
+    suspend fun loadHumanNotes(meetingId: String): List<WorkspaceHumanNote> {
+        val response = authed { token ->
+            requestText(
+                "GET",
+                WorkspaceConfig.API_BASE_URL + "/api/v1/library/meetings/$meetingId/human-notes",
+                bearerToken = token
+            )
+        }
+        val rows = JSONArray(response.ifBlank { "[]" })
+        return (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.toWorkspaceHumanNote() }
+    }
+
+    suspend fun createHumanNote(
+        meetingId: String,
+        body: String,
+        startSeconds: Double?
+    ): WorkspaceHumanNote = authed { token ->
+        requestJson(
+            "POST",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/library/meetings/$meetingId/human-notes",
+            bearerToken = token,
+            body = JSONObject()
+                .put("body", body.trim())
+                .put("start_seconds", startSeconds?.coerceAtLeast(0.0) ?: JSONObject.NULL)
+        ).toWorkspaceHumanNote()
+    }
+
+    /** Loads the signed-in user's cross-meeting action ledger. */
+    suspend fun loadActionItems(status: String? = null): List<WorkspaceActionItem> {
+        val builder = Uri.parse(WorkspaceConfig.API_BASE_URL + "/api/v1/library/actions").buildUpon()
+        status?.let { builder.appendQueryParameter("status", it) }
+        val response = authed { token ->
+            requestText("GET", builder.build().toString(), bearerToken = token)
+        }
+        val rows = JSONArray(response.ifBlank { "[]" })
+        return (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.toWorkspaceActionItem() }
+    }
+
+    suspend fun createActionItem(
+        meetingId: String,
+        text: String,
+        assignee: String?,
+        dueDate: String?,
+        evidenceStartSeconds: Double?
+    ): WorkspaceActionItem = authed { token ->
+        val body = JSONObject()
+            .put("meeting_id", meetingId)
+            .put("text", text.trim())
+            .put("assignee", assignee?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
+            .put("due_date", dueDate?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
+            .put(
+                "evidence_start_seconds",
+                evidenceStartSeconds?.let { it } ?: JSONObject.NULL
+            )
+        requestJson(
+            "POST",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/library/actions",
+            bearerToken = token,
+            body = body
+        ).toWorkspaceActionItem()
+    }
+
+    suspend fun updateActionStatus(actionId: String, status: String): WorkspaceActionItem =
+        authed { token ->
+            requestJson(
+                "PATCH",
+                WorkspaceConfig.API_BASE_URL + "/api/v1/library/actions/$actionId",
+                bearerToken = token,
+                body = JSONObject().put("status", status)
+            ).toWorkspaceActionItem()
+        }
+
+    suspend fun deleteActionItem(actionId: String) {
+        authed { token ->
+            requestText(
+                "DELETE",
+                WorkspaceConfig.API_BASE_URL + "/api/v1/library/actions/$actionId",
+                bearerToken = token
+            )
+        }
+    }
+
     /**
      * Ids of the user's meetings whose transcript contains [term]. Search is a convenience, so a
      * refusal (the table is not readable by this client, or the filter is rejected) yields no
@@ -796,6 +907,24 @@ class WorkspaceBackend(context: Context) {
             connection.disconnect()
         }
     }
+
+    private fun JSONObject.toWorkspaceMeetingMark() = WorkspaceMeetingMark(
+        id = getString("id"),
+        meetingId = getString("meeting_id"),
+        startSeconds = optDouble("start_seconds"),
+        kind = optString("kind", "bookmark"),
+        label = optNullableString("label"),
+        note = optNullableString("note")
+    )
+
+    private fun JSONObject.toWorkspaceHumanNote() = WorkspaceHumanNote(
+        id = getString("id"),
+        meetingId = getString("meeting_id"),
+        startSeconds = if (isNull("start_seconds")) null
+            else optDouble("start_seconds").takeIf { it.isFinite() },
+        body = getString("body"),
+        createdAt = optString("created_at")
+    )
 
     private fun JSONObject.toWorkspaceActionItem() = WorkspaceActionItem(
         id = getString("id"),
