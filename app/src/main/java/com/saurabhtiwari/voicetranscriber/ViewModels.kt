@@ -948,7 +948,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                     if (latest.optString("status") == "queued" || latest.optString("status") == "processing") {
                         latest
                     } else {
-                        backend.getMeetingNotes(meetingId)
+                        backend.getMeetingNotes(meetingId, selectedNotesTemplateId)
                     }
                 }
 
