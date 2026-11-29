@@ -9,6 +9,14 @@ import android.location.LocationManager
 import android.os.Build
 import android.os.CancellationSignal
 import android.os.Looper
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 import androidx.core.content.ContextCompat
 import java.time.Instant
 import java.util.UUID
@@ -61,7 +69,7 @@ class LocationSnapshotRepository(context: Context) {
         }
         val rows = readJson()
         rows.put(snapshot.toJson())
-        prefs.edit().putString(KEY_SNAPSHOTS, rows.toString()).apply()
+        prefs.edit().putString(KEY_SNAPSHOTS, encrypt(rows.toString())).apply()
     }
 
     fun list(meetingId: String? = null): List<MeetingLocationSnapshot> {
@@ -89,8 +97,38 @@ class LocationSnapshotRepository(context: Context) {
         .toString(2)
 
     private fun readJson(): JSONArray = try {
-        JSONArray(prefs.getString(KEY_SNAPSHOTS, "[]"))
+        val encrypted = prefs.getString(KEY_SNAPSHOTS, null) ?: return JSONArray()
+        JSONArray(decrypt(encrypted))
     } catch (_: Exception) { JSONArray() }
+
+    private fun encrypt(plainText: String): String {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, secretKey())
+        val encrypted = cipher.doFinal(plainText.toByteArray(Charsets.UTF_8))
+        return Base64.encodeToString(cipher.iv + encrypted, Base64.NO_WRAP)
+    }
+
+    private fun decrypt(encoded: String): String {
+        val combined = Base64.decode(encoded, Base64.NO_WRAP)
+        require(combined.size > 12) { "Invalid encrypted location payload." }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, combined.copyOfRange(0, 12)))
+        return String(cipher.doFinal(combined.copyOfRange(12, combined.size)), Charsets.UTF_8)
+    }
+
+    private fun secretKey(): SecretKey {
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(
+            KeyGenParameterSpec.Builder(KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+        )
+        return generator.generateKey()
+    }
 
     private fun MeetingLocationSnapshot.toJson() = JSONObject()
         .put("id", id).put("meeting_id", meetingId).put("boundary", boundary.name.lowercase())
@@ -114,7 +152,8 @@ class LocationSnapshotRepository(context: Context) {
         private const val KEY_GLOBAL = "global_enabled"
         private const val KEY_EXACT = "exact_enabled"
         private const val KEY_MEETINGS = "meeting_consents"
-        private const val KEY_SNAPSHOTS = "snapshots"
+        private const val KEY_SNAPSHOTS = "snapshots_encrypted"
+        private const val KEY_ALIAS = "meeting_phase6_location_v1"
         const val CONSENT_VERSION = "phase6-v1"
     }
 }
