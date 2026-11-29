@@ -413,6 +413,24 @@ internal fun MeetingTranscriptView(meeting: MeetingDetail, tools: HistoryTools) 
     var matchesOnly by remember(meeting.meetingId) { mutableStateOf(false) }
     val matchCount = remember(display, query) { TranscriptFind.count(display.turns, query) }
     FindBar(query, { query = it }, matchCount, matchesOnly) { matchesOnly = !matchesOnly }
+    val speakerStarts = remember(display) {
+        val firstTurns = LinkedHashMap<String, TranscriptTurn>()
+        display.turns.forEach { turn ->
+            val id = turn.speakerId ?: return@forEach
+            if (!firstTurns.containsKey(id)) firstTurns[id] = turn
+        }
+        firstTurns.values.map { (it.label ?: it.speakerId.orEmpty()) to it.startSeconds }
+    }
+    if (speakerStarts.isNotEmpty()) {
+        Text("Jump to speaker", color = Muted, style = MaterialTheme.typography.labelSmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            speakerStarts.forEach { (label, startSeconds) ->
+                TextButton(onClick = { tools.onPlayFrom(startSeconds) }) {
+                    Text(label)
+                }
+            }
+        }
+    }
     val starts = remember(display) { display.turns.map { it.startSeconds } }
     val player = tools.player
     val active = if (player.loaded && (player.playing || player.positionMs > 0)) Playback.activeIndex(starts, player.positionMs) else -1
