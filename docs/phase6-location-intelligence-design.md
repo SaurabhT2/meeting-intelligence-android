@@ -92,7 +92,7 @@ The roadmap does not specify a detailed schema, retention period, geocoding prov
 
 ## Implementation status — first Android increment
 
-- Added local-only snapshot model and persistence, with global opt-in and per-meeting consent checks.
+- Added local-only snapshot model and persistence, with global opt-in and per-meeting consent checks. Snapshot JSON is encrypted at rest with an AES-GCM key held by Android Keystore.
 - Added a foreground one-shot location capture path. Approximate coordinates are rounded before persistence; exact coordinates require the separate exact-location setting and fine permission.
 - Added start/end snapshot actions, optional user-entered venue labels, a map handoff initiated by the user, JSON export and independent per-meeting/all-location deletion.
 - Declared only coarse and fine location permissions. No background location permission, location foreground service, geofence or polling has been added.
