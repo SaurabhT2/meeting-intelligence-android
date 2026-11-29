@@ -365,6 +365,8 @@ class WorkspaceBackend(context: Context) {
         fileName: String,
         contentType: String,
         language: String?,
+        model: String? = null,
+        initialPrompt: String? = null,
         onJobCreated: (jobId: String) -> Unit = {},
         onProgress: (sentBytes: Long, totalBytes: Long) -> Unit = { _, _ -> }
     ): CloudJob {
@@ -375,6 +377,8 @@ class WorkspaceBackend(context: Context) {
             .put("content_type", contentType)
             .put("source", "android_upload")
             .put("language", language ?: JSONObject.NULL)
+            .put("model", model ?: JSONObject.NULL)
+            .put("initial_prompt", initialPrompt?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
         val uploadSession = authed { token ->
             requestJson("POST", WorkspaceConfig.API_BASE_URL + "/api/v1/transcriptions/upload", bearerToken = token, body = createBody)
         }
