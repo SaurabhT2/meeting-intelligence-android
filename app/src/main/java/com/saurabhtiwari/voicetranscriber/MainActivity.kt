@@ -493,6 +493,10 @@ private fun MeetingWorkspaceScreen(
                         onSeekMs = vm::seekPlayback,
                         onSpeedChange = vm::setPlaybackSpeed,
                         onPlayFrom = vm::playFrom,
+                        meetingMarks = vm.meetingMarks,
+                        humanNotes = vm.humanNotes,
+                        onAddBookmark = vm::addCurrentBookmark,
+                        onAddHumanNote = vm::addHumanNote,
                         speakerAliases = vm.speakerAliases,
                         onRenameSpeaker = vm::renameSpeaker,
                         onRenameTitle = vm::renameCurrent,
@@ -1027,7 +1031,19 @@ private fun HistoryContent(
                 WorkspaceCard {
                     PanelHeading(Icons.Default.AudioFile, currentMeeting.title, "Transcript and meeting intelligence.", "MEETING DETAIL")
                     MeetingActionBar(currentMeeting.title, tools, editableText = null, isLocalOnly = false)
-                    PlayerBar(tools.player, tools.onTogglePlay, tools.onSeekMs)
+                    PlayerBar(
+                        tools.player,
+                        tools.onTogglePlay,
+                        tools.onSeekMs,
+                        tools.onSpeedChange
+                    )
+                    MeetingAnnotations(
+                        marks = tools.meetingMarks,
+                        notes = tools.humanNotes,
+                        onAddBookmark = tools.onAddBookmark,
+                        onAddHumanNote = tools.onAddHumanNote,
+                        onPlayFrom = tools.onPlayFrom
+                    )
                     MeetingTranscriptView(currentMeeting, tools)
                     Text(
                         listOfNotNull(currentMeeting.source, currentMeeting.language, currentMeeting.model).joinToString(" · "),
@@ -1059,7 +1075,12 @@ private fun HistoryContent(
                         editableText = currentLocalRecord.transcript.takeIf { currentLocalRecord.meetingId == null },
                         isLocalOnly = true
                     )
-                    PlayerBar(tools.player, tools.onTogglePlay, tools.onSeekMs)
+                    PlayerBar(
+                        tools.player,
+                        tools.onTogglePlay,
+                        tools.onSeekMs,
+                        tools.onSpeedChange
+                    )
                     PlainTranscriptView(currentLocalRecord.transcript, currentLocalRecord.eventId)
                     InfoMessage("This transcript has not synced to your online workspace yet. It will retry when connectivity is available.", AmberTint, Amber)
                 }
