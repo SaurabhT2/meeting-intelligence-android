@@ -14,10 +14,15 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -27,8 +32,11 @@ fun ExecutiveMemoryContent(
     briefing: ExecutiveMemoryBriefing?,
     loading: Boolean,
     error: String,
-    onRefresh: () -> Unit
+    onRefresh: (String) -> Unit,
+    onReviewObservation: (String, String) -> Unit,
+    onUpdateDecision: (ExecutiveMemoryDecision, String) -> Unit
 ) {
+    var period by remember { mutableStateOf("week") }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -44,14 +52,20 @@ fun ExecutiveMemoryContent(
                 Text("Executive Memory", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text("Decisions, commitments and context across your meetings.", style = MaterialTheme.typography.bodySmall)
             }
-            OutlinedButton(onClick = onRefresh, enabled = !loading) { Text("Refresh") }
+            Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FilterChip(selected = period == "day", onClick = { period = "day"; onRefresh("day") }, label = { Text("Day") })
+                    FilterChip(selected = period == "week", onClick = { period = "week"; onRefresh("week") }, label = { Text("Week") })
+                }
+                OutlinedButton(onClick = { onRefresh(period) }, enabled = !loading) { Text("Refresh") }
+            }
         }
 
         if (loading && briefing == null) {
             CircularProgressIndicator()
         } else if (briefing == null) {
             Text(error.ifBlank { "No Executive Memory briefing is available yet." }, color = MaterialTheme.colorScheme.error)
-            Button(onClick = onRefresh, enabled = !loading) { Text("Try again") }
+            Button(onClick = { onRefresh(period) }, enabled = !loading) { Text("Try again") }
         } else {
             if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -69,6 +83,12 @@ fun ExecutiveMemoryContent(
                         Text(decision.title, fontWeight = FontWeight.SemiBold)
                         Text(decision.decisionText, style = MaterialTheme.typography.bodySmall)
                         Text(decision.status.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        if (decision.status == "proposed") {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = { onUpdateDecision(decision, "accepted") }) { Text("Accept") }
+                                OutlinedButton(onClick = { onUpdateDecision(decision, "rejected") }) { Text("Reject") }
+                            }
+                        }
                     }
                 }
             }
@@ -85,6 +105,10 @@ fun ExecutiveMemoryContent(
                     Column(modifier = Modifier.padding(vertical = 6.dp)) {
                         Text(item.content, style = MaterialTheme.typography.bodyMedium)
                         Text("Meeting ${item.sourceMeetingId ?: "—"}", style = MaterialTheme.typography.labelSmall)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { onReviewObservation(item.id, "confirmed") }) { Text("Confirm") }
+                            OutlinedButton(onClick = { onReviewObservation(item.id, "rejected") }) { Text("Reject") }
+                        }
                     }
                 }
             }
