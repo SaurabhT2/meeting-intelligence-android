@@ -63,6 +63,7 @@ data class ExecutiveMemoryDecision(
     val title: String,
     val decisionText: String,
     val status: String,
+    val currentRevision: Int,
     val sourceMeetingId: String?
 )
 
@@ -105,6 +106,7 @@ fun JSONObject.toExecutiveMemoryBriefing(): ExecutiveMemoryBriefing {
                     title = row.optString("title"),
                     decisionText = row.optString("decision_text"),
                     status = row.optString("status"),
+                    currentRevision = row.optInt("current_revision", 1),
                     sourceMeetingId = row.nullableString("source_meeting_id")
                 )
             }
