@@ -6,6 +6,12 @@ plugins {
 // Values can be overridden per build with -P<NAME>=... or in ~/.gradle/gradle.properties.
 fun prop(name: String, default: String): String = providers.gradleProperty(name).orElse(default).get()
 
+// Stable project domain; override with -PAPI_BASE_URL=... for local/test environments.
+val apiBaseUrl = prop("API_BASE_URL", "https://whisper-platform-api-saurabhtiwari.vercel.app").trimEnd('/')
+val releaseApiBaseUrl = prop("RELEASE_API_BASE_URL", apiBaseUrl).trimEnd('/')
+require(apiBaseUrl.startsWith("https://")) { "API_BASE_URL must be an HTTPS URL." }
+require(releaseApiBaseUrl.startsWith("https://")) { "RELEASE_API_BASE_URL must be an HTTPS URL." }
+
 // Only these ABIs are built and packaged. arm64-v8a covers practically every current phone;
 // add x86_64 for an emulator with -PwhisperAbis=arm64-v8a,x86_64
 val whisperAbis = prop("whisperAbis", "arm64-v8a").split(",").map { it.trim() }.filter { it.isNotEmpty() }
@@ -23,7 +29,7 @@ android {
         ndk { abiFilters += whisperAbis }
         buildConfigField("String", "SUPABASE_URL", "\"${prop("SUPABASE_URL", "https://nxkooahxizfbqgrsnvjd.supabase.co")}\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"${prop("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_koyJPGKQ2uWe_wO_KHBQ0A_od49hFdP")}\"")
-        buildConfigField("String", "API_BASE_URL", "\"${prop("API_BASE_URL", "https://whisper-platform-api-git-feature-phase3-co-f77106-saurabhtiwari.vercel.app")}\"")
+        buildConfigField("String", "API_BASE_URL", "\"${apiBaseUrl}\"")
     }
 
     // Release signing is configured from the environment (CI secrets); nothing secret is committed.
@@ -45,7 +51,7 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Point release builds at the production API with -PRELEASE_API_BASE_URL=https://...
-            buildConfigField("String", "API_BASE_URL", "\"${prop("RELEASE_API_BASE_URL", "")}\"")
+            buildConfigField("String", "API_BASE_URL", "\"${releaseApiBaseUrl}\"")
             signingConfig = signingConfigs.getByName("release").takeIf { it.storeFile != null }
         }
     }
