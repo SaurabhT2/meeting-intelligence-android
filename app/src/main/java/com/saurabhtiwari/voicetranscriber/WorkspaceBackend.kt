@@ -515,6 +515,155 @@ class WorkspaceBackend(context: Context) {
         }
     }
 
+    // ---- Phase 6 contextual location intelligence (all calls use the authenticated API) ----
+
+    suspend fun getLocationPreferences(): JSONObject = authed { token ->
+        requestJson("GET", WorkspaceConfig.API_BASE_URL + "/api/v1/locations/preferences", bearerToken = token)
+    }
+
+    suspend fun updateLocationPreferences(enabled: Boolean, allowExact: Boolean): JSONObject = authed { token ->
+        requestJson(
+            "PATCH",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/locations/preferences",
+            bearerToken = token,
+            body = JSONObject().put("enabled", enabled).put("allow_exact", allowExact)
+        )
+    }
+
+    suspend fun updateMeetingLocationConsent(
+        meetingId: String,
+        enabled: Boolean,
+        allowExact: Boolean
+    ): JSONObject = authed { token ->
+        requestJson(
+            "PUT",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/locations/meetings/${URLEncoder.encode(meetingId, "UTF-8")}/consent",
+            bearerToken = token,
+            body = JSONObject().put("enabled", enabled).put("allow_exact", allowExact)
+        )
+    }
+
+    suspend fun createMeetingLocationSnapshot(
+        meetingId: String,
+        boundary: String,
+        precision: String,
+        latitude: Double?,
+        longitude: Double?,
+        venueLabel: String?,
+        source: String,
+        idempotencyKey: String = UUID.randomUUID().toString()
+    ): JSONObject = authed { token ->
+        val body = JSONObject()
+            .put("boundary", boundary)
+            .put("precision", precision)
+            .put("latitude", latitude ?: JSONObject.NULL)
+            .put("longitude", longitude ?: JSONObject.NULL)
+            .put("venue_label", venueLabel?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
+            .put("source", source)
+            .put("idempotency_key", idempotencyKey)
+        requestJson(
+            "POST",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/locations/meetings/${URLEncoder.encode(meetingId, "UTF-8")}/snapshots",
+            bearerToken = token,
+            body = body
+        )
+    }
+
+    suspend fun loadMeetingLocationSnapshots(meetingId: String): JSONArray = authed { token ->
+        val response = requestText(
+            "GET",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/locations/meetings/${URLEncoder.encode(meetingId, "UTF-8")}/snapshots",
+            bearerToken = token
+        )
+        JSONArray(response.ifBlank { "[]" })
+    }
+
+    suspend fun searchMeetingLocations(
+        query: String? = null,
+        from: String? = null,
+        to: String? = null,
+        latitude: Double? = null,
+        longitude: Double? = null,
+        radiusMeters: Double? = null,
+        entityId: String? = null,
+        limit: Int = 100
+    ): JSONArray = authed { token ->
+        val builder = Uri.parse(WorkspaceConfig.API_BASE_URL + "/api/v1/locations/search").buildUpon()
+        query?.takeIf { it.isNotBlank() }?.let { builder.appendQueryParameter("q", it) }
+        from?.let { builder.appendQueryParameter("from", it) }
+        to?.let { builder.appendQueryParameter("to", it) }
+        latitude?.let { builder.appendQueryParameter("latitude", it.toString()) }
+        longitude?.let { builder.appendQueryParameter("longitude", it.toString()) }
+        radiusMeters?.let { builder.appendQueryParameter("radius_meters", it.toString()) }
+        entityId?.let { builder.appendQueryParameter("entity_id", it) }
+        builder.appendQueryParameter("limit", limit.coerceIn(1, 500).toString())
+        val response = requestText("GET", builder.build().toString(), bearerToken = token)
+        JSONArray(response.ifBlank { "[]" })
+    }
+
+    suspend fun associateLocationWithEntity(
+        snapshotId: String,
+        entityId: String,
+        associationType: String
+    ): JSONObject = authed { token ->
+        requestJson(
+            "POST",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/locations/snapshots/${URLEncoder.encode(snapshotId, "UTF-8")}/associations",
+            bearerToken = token,
+            body = JSONObject().put("entity_id", entityId).put("association_type", associationType)
+        )
+    }
+
+    suspend fun removeLocationEntityAssociation(snapshotId: String, entityId: String) = authed { token ->
+        requestText(
+            "DELETE",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/locations/snapshots/${URLEncoder.encode(snapshotId, "UTF-8")}/associations/${URLEncoder.encode(entityId, "UTF-8")}",
+            bearerToken = token
+        )
+        Unit
+    }
+
+    suspend fun getLocationAwareBriefing(entityId: String): JSONObject = authed { token ->
+        requestJson(
+            "GET",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/locations/briefings/${URLEncoder.encode(entityId, "UTF-8")}",
+            bearerToken = token
+        )
+    }
+
+    suspend fun getLocationTravelTimeline(from: String? = null, to: String? = null): JSONArray = authed { token ->
+        val builder = Uri.parse(WorkspaceConfig.API_BASE_URL + "/api/v1/locations/travel-timeline").buildUpon()
+        from?.let { builder.appendQueryParameter("from", it) }
+        to?.let { builder.appendQueryParameter("to", it) }
+        val response = requestText("GET", builder.build().toString(), bearerToken = token)
+        JSONArray(response.ifBlank { "[]" })
+    }
+
+    suspend fun exportLocationData(): JSONObject = authed { token ->
+        requestJson("GET", WorkspaceConfig.API_BASE_URL + "/api/v1/locations/export", bearerToken = token)
+    }
+
+    suspend fun deleteLocationSnapshot(snapshotId: String) = authed { token ->
+        requestText(
+            "DELETE",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/locations/snapshots/${URLEncoder.encode(snapshotId, "UTF-8")}",
+            bearerToken = token
+        )
+        Unit
+    }
+
+    suspend fun deleteMeetingLocationData(meetingId: String): JSONObject = authed { token ->
+        requestJson(
+            "DELETE",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/locations/meetings/${URLEncoder.encode(meetingId, "UTF-8")}",
+            bearerToken = token
+        )
+    }
+
+    suspend fun deleteAllLocationData(): JSONObject = authed { token ->
+        requestJson("DELETE", WorkspaceConfig.API_BASE_URL + "/api/v1/locations", bearerToken = token)
+    }
+
     suspend fun askMeetings(question: String, meetingId: String? = null): JSONObject =
         withContext(Dispatchers.IO) {
             authed { token ->
