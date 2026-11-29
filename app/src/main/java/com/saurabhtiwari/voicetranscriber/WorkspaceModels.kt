@@ -47,3 +47,20 @@ data class WorkspaceActionItem(
     val createdAt: String,
     val completedAt: String?
 )
+
+data class WorkspaceMeetingMark(
+    val id: String,
+    val meetingId: String,
+    val startSeconds: Double,
+    val kind: String,
+    val label: String?,
+    val note: String?
+)
+
+data class WorkspaceHumanNote(
+    val id: String,
+    val meetingId: String,
+    val startSeconds: Double?,
+    val body: String,
+    val createdAt: String
+)
