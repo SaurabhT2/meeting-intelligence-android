@@ -806,6 +806,45 @@ class WorkspaceBackend(context: Context) {
         return JSONObject(response).toExecutiveMemoryBriefing()
     }
 
+    suspend fun reviewMemoryObservation(
+        observationId: String,
+        reviewState: String,
+        content: String? = null
+    ) {
+        require(reviewState in setOf("confirmed", "corrected", "rejected"))
+        if (reviewState == "corrected") require(!content.isNullOrBlank())
+        authed { token ->
+            val body = JSONObject().put("review_state", reviewState)
+            content?.let { body.put("content", it.trim()) }
+            requestJson(
+                "PATCH",
+                WorkspaceConfig.API_BASE_URL + "/api/v1/memory/observations/$observationId/review",
+                bearerToken = token,
+                body = body
+            )
+        }
+    }
+
+    suspend fun updateMemoryDecision(
+        decisionId: String,
+        expectedRevision: Int,
+        status: String,
+        changeNote: String
+    ) {
+        require(status in setOf("accepted", "rejected", "implemented", "reversed"))
+        authed { token ->
+            requestJson(
+                "POST",
+                WorkspaceConfig.API_BASE_URL + "/api/v1/memory/decisions/$decisionId/revisions",
+                bearerToken = token,
+                body = JSONObject()
+                    .put("expected_revision", expectedRevision)
+                    .put("status", status)
+                    .put("change_note", changeNote.trim().ifBlank { "Reviewed on Android." })
+            )
+        }
+    }
+
     suspend fun createActionItem(
         meetingId: String,
         text: String,
