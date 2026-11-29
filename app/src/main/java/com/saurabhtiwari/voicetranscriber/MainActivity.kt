@@ -980,6 +980,7 @@ private fun HistoryContent(
         }
     }
     var pendingRemove by remember { mutableStateOf<RecordingItem?>(null) }
+    var showFollowUpDraft by remember { mutableStateOf(false) }
     DisposableEffect(Unit) { onDispose { tools.onLeave() } } // leaving the tab stops playback
     pendingRemove?.let { entry ->
         ConfirmDialog(
@@ -1165,7 +1166,22 @@ private fun HistoryContent(
                         Text(notesStatus, color = Muted, style = MaterialTheme.typography.bodySmall)
                         if (notesBusy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Blue)
                     }
-                    meetingNotes?.let { NotesContent(it, if (tools.player.loaded) tools.onPlayFrom else null) }
+                    meetingNotes?.let { notes ->
+                        NotesContent(notes, if (tools.player.loaded) tools.onPlayFrom else null)
+                        OutlinedButton(
+                            onClick = { showFollowUpDraft = true },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Draft follow-up email or message")
+                        }
+                    }
+                    if (showFollowUpDraft && currentMeeting != null && meetingNotes != null) {
+                        FollowUpDraftDialog(
+                            meetingTitle = currentMeeting.title,
+                            notes = meetingNotes,
+                            onDismiss = { showFollowUpDraft = false }
+                        )
+                    }
                 }
             }
         } else if (currentLocalRecord != null) {
@@ -1289,6 +1305,132 @@ private fun RecordingRow(
 }
 
 @Composable
+@Composable
+private fun FollowUpDraftDialog(
+    meetingTitle: String,
+    notes: JSONObject,
+    onDismiss: () -> Unit
+) {
+    var tone by remember { mutableStateOf("Professional") }
+    var subject by remember(meetingTitle) { mutableStateOf("Follow-up: $meetingTitle") }
+    var body by remember(notes, tone) { mutableStateOf(buildFollowUpBody(meetingTitle, notes, tone)) }
+    val context = LocalContext.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Review follow-up draft") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Tone", color = Muted, style = MaterialTheme.typography.labelSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Professional", "Warm", "Concise").forEach { option ->
+                        FilterChip(
+                            selected = tone == option,
+                            onClick = {
+                                tone = option
+                                body = buildFollowUpBody(meetingTitle, notes, option)
+                            },
+                            label = { Text(option) }
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = subject,
+                    onValueChange = { subject = it },
+                    label = { Text("Subject") },
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = body,
+                    onValueChange = { body = it },
+                    label = { Text("Message") },
+                    minLines = 8
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val share = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, subject)
+                        putExtra(Intent.EXTRA_TEXT, body)
+                    }
+                    context.startActivity(Intent.createChooser(share, "Share follow-up draft"))
+                }
+            ) { Text("Share draft") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        }
+    )
+}
+
+private fun buildFollowUpBody(meetingTitle: String, notes: JSONObject, tone: String): String {
+    val summary = notes.optString("executive_summary").trim()
+    val actions = mutableListOf<String>()
+    val decisions = mutableListOf<String>()
+    val sections = notes.optJSONArray("sections")
+    if (sections != null) {
+        for (index in 0 until sections.length()) {
+            val section = sections.optJSONObject(index) ?: continue
+            val key = section.optString("key").lowercase()
+            val heading = section.optString("heading").lowercase()
+            val items = section.optJSONArray("items") ?: continue
+            val target = when {
+                key.contains("action") || key.contains("next") ||
+                    heading.contains("action") || heading.contains("next") -> actions
+                key.contains("decision") || heading.contains("decision") -> decisions
+                else -> null
+            } ?: continue
+            for (itemIndex in 0 until items.length()) {
+                val item = items.optJSONObject(itemIndex) ?: continue
+                val text = item.optString("text").trim()
+                if (text.isNotEmpty()) {
+                    val owner = item.optString("owner").takeIf { it.isNotBlank() }
+                    val due = item.optString("due_date").takeIf { it.isNotBlank() }
+                    target += buildString {
+                        append(text)
+                        owner?.let { append(" — Owner: ").append(it) }
+                        due?.let { append(" — Due: ").append(it) }
+                    }
+                }
+            }
+        }
+    }
+    if (actions.isEmpty()) {
+        val items = notes.optJSONArray("action_items")
+        if (items != null) {
+            for (index in 0 until items.length()) {
+                val item = items.optJSONObject(index) ?: continue
+                val text = item.optString("text").trim()
+                if (text.isNotEmpty()) actions += text
+            }
+        }
+    }
+    val greeting = when (tone) {
+        "Warm" -> "Hi everyone,\n\nThanks for the thoughtful discussion."
+        "Concise" -> "Hello,\n\nQuick recap from our meeting."
+        else -> "Hello,\n\nThank you for the discussion."
+    }
+    return buildString {
+        append(greeting)
+        append("\n\nMeeting: ").append(meetingTitle)
+        if (summary.isNotEmpty()) {
+            append("\n\nSummary\n").append(summary)
+        }
+        if (decisions.isNotEmpty()) {
+            append("\n\nDecisions\n")
+            decisions.forEach { append("• ").append(it).append('\n') }
+        }
+        if (actions.isNotEmpty()) {
+            append("\nActions and follow-ups\n")
+            actions.forEach { append("• ").append(it).append('\n') }
+        }
+        append("\nPlease reply if anything needs correction or clarification.")
+        append("\n\nRegards")
+    }
+}
+
 private fun NotesContent(notes: JSONObject, onSeek: ((Double) -> Unit)?) {
     val summary = notes.optString("executive_summary")
     if (summary.isNotBlank()) {
