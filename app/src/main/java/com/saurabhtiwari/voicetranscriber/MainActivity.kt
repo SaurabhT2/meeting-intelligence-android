@@ -495,6 +495,14 @@ private fun MeetingWorkspaceScreen(
                         onPlayFrom = vm::playFrom,
                         meetingMarks = vm.meetingMarks,
                         humanNotes = vm.humanNotes,
+                        meetingFolders = vm.meetingFolders,
+                        availableTags = vm.availableTags,
+                        meetingFolderId = vm.meetingFolderId,
+                        meetingTags = vm.meetingTags,
+                        onFolderChange = vm::assignCurrentFolder,
+                        onCreateFolder = vm::createFolder,
+                        onCreateTag = vm::createTag,
+                        onToggleTag = vm::toggleMeetingTag,
                         onAddBookmark = vm::addCurrentBookmark,
                         onAddHumanNote = vm::addHumanNote,
                         speakerAliases = vm.speakerAliases,
@@ -1041,6 +1049,16 @@ private fun HistoryContent(
                         tools.onTogglePlay,
                         tools.onSeekMs,
                         tools.onSpeedChange
+                    )
+                    MeetingOrganization(
+                        folders = tools.meetingFolders,
+                        tags = tools.availableTags,
+                        selectedFolderId = tools.meetingFolderId,
+                        selectedTags = tools.meetingTags,
+                        onFolderChange = tools.onFolderChange,
+                        onCreateFolder = tools.onCreateFolder,
+                        onCreateTag = tools.onCreateTag,
+                        onToggleTag = tools.onToggleTag
                     )
                     MeetingAnnotations(
                         marks = tools.meetingMarks,
