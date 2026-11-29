@@ -691,7 +691,9 @@ private fun MeetingWorkspaceScreen(
                     briefing = vm.executiveMemoryBriefing,
                     loading = vm.memoryLoading,
                     error = vm.memoryError,
-                    onRefresh = vm::refreshMemory
+                    onRefresh = vm::refreshMemory,
+                    onReviewObservation = vm::reviewMemoryObservation,
+                    onUpdateDecision = vm::updateMemoryDecision
                 )
                 WorkspaceTab.ASK -> ScrollingTab {
                     AskMeetingsContent(backend = WorkspaceServices.from(context).backend)
