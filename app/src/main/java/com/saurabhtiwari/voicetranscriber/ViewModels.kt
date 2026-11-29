@@ -629,6 +629,8 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
 
     fun seekPlayback(positionMs: Int) = player.seekTo(positionMs)
 
+    fun setPlaybackSpeed(speed: Float) = player.setSpeed(speed)
+
     fun playFrom(startSeconds: Double) {
         if (!RecordingController.state.value.active) player.playFrom(startSeconds)
     }
