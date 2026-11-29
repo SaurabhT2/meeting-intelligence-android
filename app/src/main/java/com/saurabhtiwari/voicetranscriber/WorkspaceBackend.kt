@@ -498,6 +498,18 @@ class WorkspaceBackend(context: Context) {
         if (rowCount(deleted) == 0) throw IOException("This job could not be removed.")
     }
 
+    suspend fun updateMeetingTranscript(meetingId: String, content: String) {
+        require(content.isNotBlank()) { "Transcript text cannot be empty." }
+        authed { token ->
+            requestJson(
+                "PATCH",
+                WorkspaceConfig.API_BASE_URL + "/api/v1/library/meetings/$meetingId/transcript",
+                bearerToken = token,
+                body = JSONObject().put("content", content)
+            )
+        }
+    }
+
     /** Loads and saves timestamped bookmarks and human notes for one meeting. */
     suspend fun loadMeetingMarks(meetingId: String): List<WorkspaceMeetingMark> {
         val response = authed { token ->
