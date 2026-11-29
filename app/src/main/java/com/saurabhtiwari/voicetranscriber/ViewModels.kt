@@ -205,6 +205,14 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         private set
     var humanNotes by mutableStateOf(emptyList<WorkspaceHumanNote>())
         private set
+    var meetingFolders by mutableStateOf(emptyList<WorkspaceFolder>())
+        private set
+    var meetingTags by mutableStateOf(emptyList<WorkspaceTag>())
+        private set
+    var meetingFolderId by mutableStateOf<String?>(null)
+        private set
+    var availableTags by mutableStateOf(emptyList<WorkspaceTag>())
+        private set
 
     /** Speaker names chosen on this device for the open meeting (server labels are never changed). */
     var speakerAliases by mutableStateOf<Map<String, String>>(emptyMap())
@@ -594,6 +602,8 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         currentMeeting = null
         meetingMarks = emptyList()
         humanNotes = emptyList()
+        meetingFolderId = null
+        meetingTags = emptyList()
         onDetailChanged(
             AudioKeys.event(record.eventId), record.title,
             listOfNotNull(record.meetingId?.let(AudioKeys::meeting))
@@ -627,6 +637,8 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         meetingNotesStatus = ""
         meetingMarks = emptyList()
         humanNotes = emptyList()
+        meetingFolderId = null
+        meetingTags = emptyList()
         speakerAliases = emptyMap()
     }
 
@@ -947,6 +959,10 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
             try {
                 meetingMarks = backend.loadMeetingMarks(meetingId)
                 humanNotes = backend.loadHumanNotes(meetingId)
+                meetingFolders = backend.loadFolders()
+                availableTags = backend.loadTags()
+                meetingFolderId = backend.getMeetingFolder(meetingId)
+                meetingTags = backend.loadMeetingTags(meetingId)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -983,6 +999,69 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                 throw cancelled
             } catch (error: Exception) {
                 errorMessage = describe(error, "Meeting note could not be saved.")
+            }
+        }
+    }
+
+    fun assignCurrentFolder(folderId: String?) {
+        val meetingId = currentMeeting?.meetingId ?: return
+        viewModelScope.launch {
+            try {
+                backend.setMeetingFolder(meetingId, folderId)
+                meetingFolderId = folderId
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                errorMessage = describe(error, "Folder assignment could not be saved.")
+            }
+        }
+    }
+
+    fun createFolder(name: String) {
+        viewModelScope.launch {
+            try {
+                val folder = backend.createFolder(name)
+                meetingFolders = (meetingFolders + folder).sortedBy { it.name.lowercase() }
+                assignCurrentFolder(folder.id)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                errorMessage = describe(error, "Folder could not be created.")
+            }
+        }
+    }
+
+    fun createTag(name: String) {
+        val meetingId = currentMeeting?.meetingId ?: return
+        viewModelScope.launch {
+            try {
+                val tag = backend.createTag(name)
+                availableTags = (availableTags + tag).sortedBy { it.name.lowercase() }
+                backend.assignMeetingTag(meetingId, tag.id)
+                meetingTags = meetingTags + tag
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                errorMessage = describe(error, "Tag could not be created.")
+            }
+        }
+    }
+
+    fun toggleMeetingTag(tag: WorkspaceTag) {
+        val meetingId = currentMeeting?.meetingId ?: return
+        viewModelScope.launch {
+            try {
+                if (meetingTags.any { it.id == tag.id }) {
+                    backend.unassignMeetingTag(meetingId, tag.id)
+                    meetingTags = meetingTags.filterNot { it.id == tag.id }
+                } else {
+                    backend.assignMeetingTag(meetingId, tag.id)
+                    meetingTags = meetingTags + tag
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                errorMessage = describe(error, "Tag assignment could not be saved.")
             }
         }
     }
