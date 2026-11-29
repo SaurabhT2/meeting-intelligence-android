@@ -34,3 +34,16 @@ data class MeetingDetail(
     val speakers: JSONArray,
     val createdAt: String
 )
+ 
+/** Owner-scoped action surfaced in the cross-meeting My Actions workspace. */
+data class WorkspaceActionItem(
+    val id: String,
+    val meetingId: String,
+    val text: String,
+    val assignee: String?,
+    val dueDate: String?,
+    val status: String,
+    val evidenceStartSeconds: Double?,
+    val createdAt: String,
+    val completedAt: String?
+)
