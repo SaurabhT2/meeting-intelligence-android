@@ -75,3 +75,10 @@ data class WorkspaceTag(
     val name: String,
     val color: String?
 )
+
+data class WorkspaceNotesTemplate(
+    val id: String,
+    val name: String,
+    val description: String,
+    val isBuiltin: Boolean
+)
