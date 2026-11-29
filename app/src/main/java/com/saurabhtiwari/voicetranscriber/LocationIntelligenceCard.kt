@@ -56,6 +56,8 @@ internal fun LocationIntelligenceCard(
     var venue by remember { mutableStateOf("") }
     var searchQuery by remember { mutableStateOf("") }
     var entityId by remember { mutableStateOf("") }
+    var entityOptions by remember { mutableStateOf(JSONArray()) }
+    var entityPickerExpanded by remember { mutableStateOf(false) }
     var associationType by remember { mutableStateOf("account") }
     var status by remember { mutableStateOf("Location is off by default. No permission is requested until you capture a meeting boundary.") }
     var snapshots by remember { mutableStateOf(JSONArray()) }
@@ -103,6 +105,25 @@ internal fun LocationIntelligenceCard(
             status = error.message ?: "Unable to load location preferences."
         }
     }
+
+    LaunchedEffect(associationType, globalEnabled) {
+        if (!globalEnabled) {
+            entityOptions = JSONArray()
+            return@LaunchedEffect
+        }
+        try {
+            entityOptions = backend.loadMemoryEntities(associationType)
+        } catch (error: Exception) {
+            status = error.message ?: "Unable to load accounts and projects."
+        }
+    }
+
+    val entityChoices = remember(entityOptions) {
+        (0 until entityOptions.length()).mapNotNull { entityOptions.optJSONObject(it) }
+    }
+    val selectedEntityName = entityChoices.firstOrNull {
+        it.optString("id") == entityId
+    }?.optString("canonical_name")?.takeIf { it.isNotBlank() }
 
     fun saveSnapshot(boundary: LocationBoundary) {
         scope.launch {
@@ -433,12 +454,35 @@ internal fun LocationIntelligenceCard(
                     }) { Text("Delete") }
                 }
                 if (globalEnabled && meetingEnabled) {
+                    androidx.compose.foundation.layout.Box {
+                        OutlinedButton(
+                            onClick = { entityPickerExpanded = true },
+                            enabled = entityChoices.isNotEmpty(),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(selectedEntityName ?: "Choose " + associationType)
+                        }
+                        DropdownMenu(
+                            expanded = entityPickerExpanded,
+                            onDismissRequest = { entityPickerExpanded = false }
+                        ) {
+                            entityChoices.forEach { entity ->
+                                DropdownMenuItem(
+                                    text = { Text(entity.optString("canonical_name", "Unnamed entity")) },
+                                    onClick = {
+                                        entityId = entity.optString("id")
+                                        entityPickerExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
                     OutlinedTextField(
                         value = entityId,
                         onValueChange = { entityId = it },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        label = { Text("Account / project entity ID") }
+                        label = { Text("Or paste an account / project UUID") }
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedButton(
@@ -525,12 +569,35 @@ internal fun LocationIntelligenceCard(
                     style = androidx.compose.material3.MaterialTheme.typography.bodySmall
                 )
             }
+            androidx.compose.foundation.layout.Box {
+                OutlinedButton(
+                    onClick = { entityPickerExpanded = true },
+                    enabled = entityChoices.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(selectedEntityName ?: "Choose " + associationType + " for briefing")
+                }
+                DropdownMenu(
+                    expanded = entityPickerExpanded,
+                    onDismissRequest = { entityPickerExpanded = false }
+                ) {
+                    entityChoices.forEach { entity ->
+                        DropdownMenuItem(
+                            text = { Text(entity.optString("canonical_name", "Unnamed entity")) },
+                            onClick = {
+                                entityId = entity.optString("id")
+                                entityPickerExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
             OutlinedTextField(
                 value = entityId,
                 onValueChange = { entityId = it },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                label = { Text("Account / project entity ID for briefing") }
+                label = { Text("Or paste an account / project UUID") }
             )
             OutlinedButton(
                 onClick = {
