@@ -504,79 +504,23 @@ class WorkspaceBackend(context: Context) {
      * server matches rather than an error; matching on titles and on-device text still works.
      */
     suspend fun searchTranscripts(term: String): Set<String> {
-        val userId = sessions.active()?.userId ?: throw SessionExpiredException()
-        val escaped = HistorySearch.escapeForIlike(term)
-        if (escaped.isEmpty()) return emptySet()
-        val url = PostgrestUrl.build(
-            WorkspaceConfig.SUPABASE_URL + "/rest/v1/transcripts",
-            "select" to "meeting_id",
-            "owner_id" to "eq.$userId",
-            "content" to "ilike.*$escaped*",
-            "limit" to "100"
-        )
-        val text = try {
-            authed { token -> requestText("GET", url, publicHeaders, bearerToken = token) }
+        if (term.trim().length < 2) return emptySet()
+        val url = Uri.parse(WorkspaceConfig.API_BASE_URL + "/api/v1/library/search")
+            .buildUpon()
+            .appendQueryParameter("query", term.trim())
+            .appendQueryParameter("limit", "100")
+            .build()
+            .toString()
+        val response = try {
+            authed { token -> requestText("GET", url, bearerToken = token) }
         } catch (error: HttpException) {
             if (error.code in 400..499 && error.code != 401) return emptySet()
             throw error
         }
-        val rows = JSONArray(text.ifBlank { "[]" })
-        return (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.optNullableString("meeting_id") }.toSet()
-    }
-
-    /** Loads the signed-in user's cross-meeting action ledger. */
-    suspend fun loadActionItems(status: String? = null): List<WorkspaceActionItem> {
-        val builder = Uri.parse(WorkspaceConfig.API_BASE_URL + "/api/v1/library/actions").buildUpon()
-        status?.let { builder.appendQueryParameter("status", it) }
-        val response = authed { token ->
-            requestText("GET", builder.build().toString(), bearerToken = token)
-        }
         val rows = JSONArray(response.ifBlank { "[]" })
-        return (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.toWorkspaceActionItem() }
-    }
-
-    suspend fun createActionItem(
-        meetingId: String,
-        text: String,
-        assignee: String?,
-        dueDate: String?,
-        evidenceStartSeconds: Double?
-    ): WorkspaceActionItem = authed { token ->
-        val body = JSONObject()
-            .put("meeting_id", meetingId)
-            .put("text", text.trim())
-            .put("assignee", assignee?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
-            .put("due_date", dueDate?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
-            .put(
-                "evidence_start_seconds",
-                evidenceStartSeconds?.let { it } ?: JSONObject.NULL
-            )
-        requestJson(
-            "POST",
-            WorkspaceConfig.API_BASE_URL + "/api/v1/library/actions",
-            bearerToken = token,
-            body = body
-        ).toWorkspaceActionItem()
-    }
-
-    suspend fun updateActionStatus(actionId: String, status: String): WorkspaceActionItem =
-        authed { token ->
-            requestJson(
-                "PATCH",
-                WorkspaceConfig.API_BASE_URL + "/api/v1/library/actions/$actionId",
-                bearerToken = token,
-                body = JSONObject().put("status", status)
-            ).toWorkspaceActionItem()
-        }
-
-    suspend fun deleteActionItem(actionId: String) {
-        authed { token ->
-            requestText(
-                "DELETE",
-                WorkspaceConfig.API_BASE_URL + "/api/v1/library/actions/$actionId",
-                bearerToken = token
-            )
-        }
+        return (0 until rows.length())
+            .mapNotNull { rows.optJSONObject(it)?.optNullableString("meeting_id") }
+            .toSet()
     }
 
     private fun rowCount(responseText: String): Int =
