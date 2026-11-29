@@ -511,6 +511,19 @@ internal fun LocationIntelligenceCard(
                             },
                             enabled = entityId.isNotBlank() && !busy
                         ) { Text("Link") }
+                        TextButton(
+                            onClick = {
+                                scope.launch {
+                                    try {
+                                        backend.removeLocationEntityAssociation(item.optString("id"), entityId.trim())
+                                        status = "Location association removed."
+                                    } catch (error: Exception) {
+                                        status = error.message ?: "Unable to remove association."
+                                    }
+                                }
+                            },
+                            enabled = entityId.isNotBlank() && !busy
+                        ) { Text("Unlink") }
                     }
                 }
             }
