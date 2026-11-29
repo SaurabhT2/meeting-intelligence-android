@@ -266,7 +266,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         }
     }
 
-    fun setAutoGenerateNotes(enabled: Boolean) {
+    fun updateAutoGenerateNotes(enabled: Boolean) {
         viewModelScope.launch {
             val previous = autoGenerateNotes
             autoGenerateNotes = enabled
