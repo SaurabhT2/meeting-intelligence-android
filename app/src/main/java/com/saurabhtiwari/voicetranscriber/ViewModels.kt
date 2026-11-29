@@ -25,7 +25,7 @@ import java.io.File
 import java.io.IOException
 import java.time.Instant
 
-enum class WorkspaceTab { OVERVIEW, TRANSCRIBE, HISTORY }
+enum class WorkspaceTab { OVERVIEW, TRANSCRIBE, HISTORY, ACTIONS }
 enum class TranscriptionMode { LOCAL, SHARED_GPU }
 enum class HistoryFilter { ALL, PROCESSING, COMPLETED, ATTENTION }
 
@@ -147,6 +147,13 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         private set
     var historyFilter by mutableStateOf(HistoryFilter.ALL)
 
+    var actionItems by mutableStateOf(emptyList<WorkspaceActionItem>())
+        private set
+    var actionsLoading by mutableStateOf(false)
+        private set
+    var actionsError by mutableStateOf("")
+        private set
+
     var searchQuery by mutableStateOf("")
         private set
     var searching by mutableStateOf(false)
@@ -224,6 +231,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
 
     fun onScreenEntered() {
         refreshHistory()
+        refreshActions()
         triggerSync()
     }
 
@@ -899,6 +907,84 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                 meetingNotesStatus = ""
             } finally {
                 notesBusy = false
+            }
+        }
+    }
+
+    // ---- My Actions -------------------------------------------------------------------------
+
+    fun refreshActions() {
+        viewModelScope.launch {
+            actionsLoading = true
+            actionsError = ""
+            try {
+                actionItems = backend.loadActionItems()
+                actionItems.forEach { ActionReminderWorker.schedule(appContext, it) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                actionsError = describe(error, "Unable to load your actions.")
+            } finally {
+                actionsLoading = false
+            }
+        }
+    }
+
+    fun createActionItem(
+        meetingId: String,
+        text: String,
+        assignee: String?,
+        dueDate: String?
+    ) {
+        viewModelScope.launch {
+            actionsError = ""
+            try {
+                val item = backend.createActionItem(
+                    meetingId = meetingId,
+                    text = text,
+                    assignee = assignee,
+                    dueDate = dueDate,
+                    evidenceStartSeconds = null
+                )
+                actionItems = (actionItems + item).sortedWith(
+                    compareBy<WorkspaceActionItem> { it.dueDate ?: "9999-12-31" }
+                        .thenByDescending { it.createdAt }
+                )
+                ActionReminderWorker.schedule(appContext, item)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                actionsError = describe(error, "Unable to save this action.")
+            }
+        }
+    }
+
+    fun updateActionStatus(item: WorkspaceActionItem, status: String) {
+        viewModelScope.launch {
+            actionsError = ""
+            try {
+                val updated = backend.updateActionStatus(item.id, status)
+                actionItems = actionItems.map { if (it.id == updated.id) updated else it }
+                ActionReminderWorker.schedule(appContext, updated)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                actionsError = describe(error, "Unable to update this action.")
+            }
+        }
+    }
+
+    fun deleteActionItem(item: WorkspaceActionItem) {
+        viewModelScope.launch {
+            actionsError = ""
+            try {
+                backend.deleteActionItem(item.id)
+                actionItems = actionItems.filterNot { it.id == item.id }
+                ActionReminderWorker.cancel(appContext, item.id)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                actionsError = describe(error, "Unable to delete this action.")
             }
         }
     }
