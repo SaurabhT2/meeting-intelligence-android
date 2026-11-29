@@ -529,7 +529,10 @@ internal fun LocationIntelligenceCard(
                     onClick = {
                         scope.launch {
                             try {
-                                searchResults = backend.searchMeetingLocations(query = searchQuery)
+                                searchResults = backend.searchMeetingLocations(
+                                    query = searchQuery,
+                                    entityId = entityId.trim().takeIf { it.isNotEmpty() }
+                                )
                                 status = "Location search returned " + searchResults.length() + " results."
                             } catch (error: Exception) {
                                 status = error.message ?: "Location search failed."
