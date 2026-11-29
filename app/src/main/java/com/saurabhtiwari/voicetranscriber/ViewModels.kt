@@ -25,7 +25,7 @@ import java.io.File
 import java.io.IOException
 import java.time.Instant
 
-enum class WorkspaceTab { OVERVIEW, TRANSCRIBE, HISTORY, ACTIONS, ASK }
+enum class WorkspaceTab { OVERVIEW, TRANSCRIBE, HISTORY, ACTIONS, MEMORY, ASK }
 enum class TranscriptionMode { LOCAL, SHARED_GPU }
 enum class HistoryFilter { ALL, PROCESSING, COMPLETED, ATTENTION }
 
@@ -153,6 +153,30 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         private set
     var actionsError by mutableStateOf("")
         private set
+
+    var executiveMemoryBriefing by mutableStateOf<ExecutiveMemoryBriefing?>(null)
+        private set
+    var memoryLoading by mutableStateOf(false)
+        private set
+    var memoryError by mutableStateOf("")
+        private set
+
+    fun refreshMemory() {
+        if (memoryLoading) return
+        viewModelScope.launch {
+            memoryLoading = true
+            memoryError = ""
+            try {
+                executiveMemoryBriefing = backend.loadExecutiveMemoryBriefing()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                memoryError = describe(error, "Executive Memory could not be loaded.")
+            } finally {
+                memoryLoading = false
+            }
+        }
+    }
 
     var searchQuery by mutableStateOf("")
         private set
