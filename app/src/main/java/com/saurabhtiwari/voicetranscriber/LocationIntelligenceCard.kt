@@ -36,7 +36,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 @Composable
-internal fun LocationIntelligenceCard() {
+internal fun LocationIntelligenceCard(defaultMeetingId: String? = null) {
     val context = LocalContext.current
     val backend = remember { WorkspaceServices.from(context).backend }
     val capture = remember { OneShotMeetingLocationCapture(context) }
@@ -76,6 +76,13 @@ internal fun LocationIntelligenceCard() {
             } catch (error: Exception) {
                 status = error.message ?: "Unable to load this meeting's location data."
             }
+        }
+    }
+
+    LaunchedEffect(defaultMeetingId) {
+        if (!defaultMeetingId.isNullOrBlank()) {
+            meetingId = defaultMeetingId
+            refreshMeetingData()
         }
     }
 
