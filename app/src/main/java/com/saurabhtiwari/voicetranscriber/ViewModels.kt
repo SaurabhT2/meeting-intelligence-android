@@ -901,6 +901,20 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         }
     }
 
+    fun createNotesTemplate(name: String, prompt: String, sectionNames: List<String>) {
+        viewModelScope.launch {
+            try {
+                val template = backend.createNotesTemplate(name, prompt, sectionNames)
+                notesTemplates = (notesTemplates + template).sortedBy { it.name.lowercase() }
+                selectNotesTemplate(template.id)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                errorMessage = describe(error, "Custom summary template could not be saved.")
+            }
+        }
+    }
+
     fun selectNotesTemplate(templateId: String) {
         if (templateId == selectedNotesTemplateId) return
         selectedNotesTemplateId = templateId
