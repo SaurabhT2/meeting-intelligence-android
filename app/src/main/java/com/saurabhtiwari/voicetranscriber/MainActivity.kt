@@ -1030,7 +1030,12 @@ private fun HistoryContent(
             item(key = "meeting") {
                 WorkspaceCard {
                     PanelHeading(Icons.Default.AudioFile, currentMeeting.title, "Transcript and meeting intelligence.", "MEETING DETAIL")
-                    MeetingActionBar(currentMeeting.title, tools, editableText = null, isLocalOnly = false)
+                    MeetingActionBar(
+                        currentMeeting.title,
+                        tools,
+                        editableText = currentMeeting.transcript,
+                        isLocalOnly = false
+                    )
                     PlayerBar(
                         tools.player,
                         tools.onTogglePlay,
