@@ -77,6 +77,7 @@ data class ExecutiveMemoryCommitment(
 data class ExecutiveMemoryObservation(
     val id: String,
     val content: String,
+    val entityId: String?,
     val sourceMeetingId: String?,
     val evidenceStartSeconds: Double?
 )
@@ -145,6 +146,7 @@ fun JSONObject.toExecutiveMemoryBriefing(): ExecutiveMemoryBriefing {
                 ExecutiveMemoryObservation(
                     id = row.optString("id"),
                     content = row.optString("content"),
+                    entityId = row.nullableString("entity_id"),
                     sourceMeetingId = row.nullableString("source_meeting_id"),
                     evidenceStartSeconds = row.nullableDouble("evidence_start_seconds")
                 )
