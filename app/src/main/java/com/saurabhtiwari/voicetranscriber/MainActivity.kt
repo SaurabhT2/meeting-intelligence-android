@@ -1305,7 +1305,6 @@ private fun RecordingRow(
 }
 
 @Composable
-@Composable
 private fun FollowUpDraftDialog(
     meetingTitle: String,
     notes: JSONObject,
@@ -1431,6 +1430,7 @@ private fun buildFollowUpBody(meetingTitle: String, notes: JSONObject, tone: Str
     }
 }
 
+@Composable
 private fun NotesContent(notes: JSONObject, onSeek: ((Double) -> Unit)?) {
     val summary = notes.optString("executive_summary")
     if (summary.isNotBlank()) {
