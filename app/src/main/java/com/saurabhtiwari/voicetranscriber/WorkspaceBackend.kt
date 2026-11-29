@@ -25,6 +25,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.security.GeneralSecurityException
@@ -519,18 +520,36 @@ class WorkspaceBackend(context: Context) {
             authed { token ->
                 val cleanQuestion = question.trim()
                 require(cleanQuestion.length >= 3) { "Enter a question with at least three characters." }
-                val path = if (meetingId.isNullOrBlank()) {
-                    "/api/v1/assistant/ask"
-                } else {
-                    "/api/v1/assistant/meetings/${URLEncoder.encode(meetingId, "UTF-8")}/ask"
-                }
-                requestJson(
+                val body = JSONObject().put("question", cleanQuestion)
+                if (!meetingId.isNullOrBlank()) body.put("meeting_id", meetingId)
+                val base = WorkspaceConfig.API_BASE_URL.trimEnd('/')
+                val created = requestJson(
                     "POST",
-                    WorkspaceConfig.API_BASE_URL.trimEnd('/') + path,
+                    "$base/api/v1/assistant/jobs",
                     publicHeaders,
                     token,
-                    JSONObject().put("question", cleanQuestion)
+                    body
                 )
+                val jobId = created.optString("job_id")
+                if (jobId.isBlank()) throw IOException("The assistant queue did not return a job ID.")
+                repeat(180) {
+                    delay(1500)
+                    currentCoroutineContext().ensureActive()
+                    val state = requestJson(
+                        "GET",
+                        "$base/api/v1/assistant/jobs/${URLEncoder.encode(jobId, "UTF-8")}",
+                        publicHeaders,
+                        token
+                    )
+                    when (state.optString("status")) {
+                        "succeeded" -> return@authed state.optJSONObject("result")
+                            ?: throw IOException("The assistant job completed without a result.")
+                        "failed", "cancelled" -> throw IOException(
+                            state.optString("error_code").ifBlank { "The local assistant worker failed." }
+                        )
+                    }
+                }
+                throw IOException("The assistant is still processing. Refresh and retry shortly.")
             }
         }
 
