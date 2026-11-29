@@ -719,17 +719,37 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         }
     }
 
-    /** Corrects an on-device transcript that has not synced yet; the corrected text is what syncs. */
+    /** Saves transcript corrections to the workspace or to the unsynced local record. */
     fun editLocalTranscript(newText: String) {
-        val local = currentLocalRecord ?: return
         val text = newText.trim()
         if (text.isEmpty()) return
+        val meeting = currentMeeting
+        if (meeting != null) {
+            viewModelScope.launch {
+                try {
+                    backend.updateMeetingTranscript(meeting.meetingId, text)
+                    if (currentMeeting?.meetingId == meeting.meetingId) {
+                        currentMeeting = meeting.copy(transcript = text)
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    errorMessage = describe(error, "Unable to save the corrected transcript.")
+                }
+            }
+            return
+        }
+        val local = currentLocalRecord ?: return
         launchEdit("Unable to save the corrected transcript.") {
-            val saved = withContext(Dispatchers.IO) { store.updateTranscript(ownerId, local.eventId, text) }
+            val saved = withContext(Dispatchers.IO) {
+                store.updateTranscript(ownerId, local.eventId, text)
+            }
             if (saved) {
-                if (currentLocalRecord?.eventId == local.eventId) currentLocalRecord = local.copy(transcript = text)
+                if (currentLocalRecord?.eventId == local.eventId) {
+                    currentLocalRecord = local.copy(transcript = text)
+                }
             } else {
-                errorMessage = "This transcript has already synced to your workspace and can no longer be edited here."
+                errorMessage = "This transcript has already synced to your workspace."
             }
         }
     }
