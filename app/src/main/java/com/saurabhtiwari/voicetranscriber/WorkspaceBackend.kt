@@ -530,6 +530,15 @@ class WorkspaceBackend(context: Context) {
         )
     }
 
+    suspend fun getMeetingLocationConsent(meetingId: String): JSONObject? = authed { token ->
+        val response = requestText(
+            "GET",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/locations/meetings/${URLEncoder.encode(meetingId, "UTF-8")}/consent",
+            bearerToken = token
+        )
+        if (response.isBlank() || response == "null") null else JSONObject(response)
+    }
+
     suspend fun updateMeetingLocationConsent(
         meetingId: String,
         enabled: Boolean,
