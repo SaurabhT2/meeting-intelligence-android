@@ -65,7 +65,7 @@ internal fun LocationIntelligenceCard() {
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         val boundary = pendingBoundary
         pendingBoundary = null
-        if (coarseGranted && boundary != null) saveSnapshot(boundary)
+        if (boundary != null && (coarseGranted || venue.isNotBlank())) saveSnapshot(boundary)
         else status = "Location permission was not granted. Recording and meetings are unaffected."
     }
 
@@ -76,6 +76,10 @@ internal fun LocationIntelligenceCard() {
         }
         val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!coarse && venue.isNotBlank()) {
+            saveSnapshot(boundary)
+            return
+        }
         if (!coarse || (exactEnabled && !fine)) {
             pendingBoundary = boundary
             val requested = if (exactEnabled) arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
