@@ -557,9 +557,6 @@ private fun OverviewContent(
     preferencesLoading: Boolean,
     onAutoGenerateNotesChange: (Boolean) -> Unit
 ) {
-    var showCloudConsent by remember { mutableStateOf(false) }
-    var selectedCloudModel by remember { mutableStateOf("medium") }
-    var customVocabulary by remember { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Good to see you.", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Ink)
