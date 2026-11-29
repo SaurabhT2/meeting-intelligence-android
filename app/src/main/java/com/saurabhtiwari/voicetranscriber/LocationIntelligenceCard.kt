@@ -19,6 +19,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,174 +32,518 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
 
 @Composable
 internal fun LocationIntelligenceCard() {
     val context = LocalContext.current
-    val repository = remember { LocationSnapshotRepository(context) }
+    val backend = remember { WorkspaceServices.from(context).backend }
     val capture = remember { OneShotMeetingLocationCapture(context) }
     val scope = rememberCoroutineScope()
-    var globalEnabled by remember { mutableStateOf(repository.globallyEnabled) }
-    var exactEnabled by remember { mutableStateOf(repository.exactEnabled) }
+
+    var globalEnabled by remember { mutableStateOf(false) }
+    var globalExact by remember { mutableStateOf(false) }
     var meetingId by remember { mutableStateOf("") }
     var meetingEnabled by remember { mutableStateOf(false) }
+    var meetingExact by remember { mutableStateOf(false) }
     var venue by remember { mutableStateOf("") }
-    var status by remember { mutableStateOf("Off by default. No location permission is requested until you opt in for a meeting.") }
-    var refresh by remember { mutableStateOf(0) }
+    var searchQuery by remember { mutableStateOf("") }
+    var entityId by remember { mutableStateOf("") }
+    var associationType by remember { mutableStateOf("account") }
+    var status by remember { mutableStateOf("Location is off by default. No permission is requested until you capture a meeting boundary.") }
+    var snapshots by remember { mutableStateOf(JSONArray()) }
+    var searchResults by remember { mutableStateOf(JSONArray()) }
+    var travelTimeline by remember { mutableStateOf(JSONArray()) }
+    var briefing by remember { mutableStateOf<JSONObject?>(null) }
     var pendingBoundary by remember { mutableStateOf<LocationBoundary?>(null) }
+    var busy by remember { mutableStateOf(false) }
 
-    fun saveSnapshot(boundary: LocationBoundary) {
+    fun refreshMeetingData() {
+        if (meetingId.isBlank()) {
+            snapshots = JSONArray()
+            meetingEnabled = false
+            meetingExact = false
+            return
+        }
         scope.launch {
-            val found = try { capture.capture(exactEnabled) } catch (_: Exception) { null }
             try {
-                repository.save(capture.snapshot(meetingId.trim(), boundary, found?.first, found?.second, venue))
-                status = if (found == null) "Saved the boundary without coordinates; location was unavailable." else "Saved a ${found.second.name.lowercase()} location snapshot."
-                refresh++
-            } catch (failure: Exception) {
-                status = failure.message ?: "Unable to save the location snapshot."
+                val rows = backend.loadMeetingLocationSnapshots(meetingId.trim())
+                val consent = backend.getMeetingLocationConsent(meetingId.trim())
+                snapshots = rows
+                meetingEnabled = consent?.optBoolean("enabled") ?: false
+                meetingExact = consent?.optBoolean("allow_exact") ?: false
+            } catch (error: Exception) {
+                status = error.message ?: "Unable to load this meeting's location data."
             }
         }
     }
 
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+    LaunchedEffect(Unit) {
+        try {
+            val preferences = backend.getLocationPreferences()
+            globalEnabled = preferences.optBoolean("enabled", false)
+            globalExact = preferences.optBoolean("allow_exact", false)
+            status = if (globalEnabled) "Global location tagging is enabled. Each meeting still requires separate consent."
+                else "Location is off by default. No location permission has been requested."
+        } catch (error: Exception) {
+            status = error.message ?: "Unable to load location preferences."
+        }
+    }
+
+    fun saveSnapshot(boundary: LocationBoundary) {
+        scope.launch {
+            busy = true
+            try {
+                val exactRequested = globalExact && meetingExact
+                val found = try { capture.capture(exactRequested) } catch (_: Exception) { null }
+                val location = found?.first
+                val precision = found?.second ?: LocationPrecision.APPROXIMATE
+                if (location == null && venue.isBlank()) {
+                    status = "Location is unavailable. Enter a venue label to save a venue-only snapshot."
+                    return@launch
+                }
+                val snapshot = capture.snapshot(meetingId.trim(), boundary, location, precision, venue)
+                val saved = backend.createMeetingLocationSnapshot(
+                    meetingId = meetingId.trim(),
+                    boundary = boundary.name.lowercase(),
+                    precision = snapshot.precision.name.lowercase(),
+                    latitude = snapshot.latitude,
+                    longitude = snapshot.longitude,
+                    venueLabel = snapshot.venueLabel,
+                    source = snapshot.source,
+                    idempotencyKey = snapshot.idempotencyKey
+                )
+                status = "Saved " + saved.optString("precision", "approximate") +
+                    " " + boundary.name.lowercase() + " snapshot to your workspace."
+                snapshots = backend.loadMeetingLocationSnapshots(meetingId.trim())
+            } catch (error: Exception) {
+                status = error.message ?: "Unable to save the location snapshot."
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
         val coarseGranted = result[Manifest.permission.ACCESS_COARSE_LOCATION] == true ||
-            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
         val boundary = pendingBoundary
         pendingBoundary = null
-        if (boundary != null && (coarseGranted || venue.isNotBlank())) saveSnapshot(boundary)
-        else status = "Location permission was not granted. Recording and meetings are unaffected."
+        if (boundary != null && (coarseGranted || venue.isNotBlank())) {
+            saveSnapshot(boundary)
+        } else {
+            status = "Location permission was not granted. Recording and meeting capture are unaffected."
+        }
     }
 
     fun requestSnapshot(boundary: LocationBoundary) {
         if (!globalEnabled || !meetingEnabled || meetingId.isBlank()) {
-            status = "Enable location tagging and consent for this meeting first."
+            status = "Enable global location tagging and consent for this meeting first."
             return
         }
-        val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        if (!coarse && venue.isNotBlank()) {
+        val coarseGranted = ContextCompat.checkSelfPermission(
+            context, Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val fineGranted = ContextCompat.checkSelfPermission(
+            context, Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val exactRequested = globalExact && meetingExact
+        if (!coarseGranted && venue.isNotBlank()) {
             saveSnapshot(boundary)
             return
         }
-        if (!coarse || (exactEnabled && !fine)) {
+        if (!coarseGranted || (exactRequested && !fineGranted)) {
             pendingBoundary = boundary
-            val requested = if (exactEnabled) arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
-                else arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION)
-            permissionLauncher.launch(requested)
-        } else saveSnapshot(boundary)
+            permissionLauncher.launch(
+                if (exactRequested) arrayOf(
+                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                    Manifest.permission.ACCESS_FINE_LOCATION
+                ) else arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION)
+            )
+        } else {
+            saveSnapshot(boundary)
+        }
     }
 
-    val snapshots = remember(refresh) { repository.list(meetingId.trim().takeIf { it.isNotBlank() }) }
     WorkspaceCard {
         PanelHeading(
             icon = androidx.compose.material.icons.Icons.Default.Lock,
             title = "Contextual location",
-            subtitle = "Optional meeting context, stored on this device only.",
+            subtitle = "Meeting places, snapshots and travel context.",
             tag = "PHASE 6"
         )
         Text(
-            "Location is off by default. For each meeting, explicitly consent and tap a boundary action. This never runs in the background.",
+            "Location is off by default. Captures are one-shot foreground actions; no background tracking or continuous location collection.",
             color = Muted,
             style = androidx.compose.material3.MaterialTheme.typography.bodySmall
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Enable location tagging", fontWeight = FontWeight.SemiBold)
-                Text("Global opt-in; each meeting still needs its own consent.", color = Muted, style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+                Text("Global opt-in. Existing meeting consents are revoked when this is switched off.", color = Muted, style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
             }
-            Switch(checked = globalEnabled, onCheckedChange = {
-                globalEnabled = it
-                repository.globallyEnabled = it
-                if (!it) status = "Location tagging disabled. Existing snapshots are retained until independently deleted."
-            })
+            Switch(
+                checked = globalEnabled,
+                enabled = !busy,
+                onCheckedChange = { enabled ->
+                    scope.launch {
+                        busy = true
+                        try {
+                            val result = backend.updateLocationPreferences(enabled, if (enabled) globalExact else false)
+                            globalEnabled = result.optBoolean("enabled")
+                            globalExact = result.optBoolean("allow_exact")
+                            if (!enabled) {
+                                meetingEnabled = false
+                                meetingExact = false
+                            }
+                            status = if (enabled) "Location tagging enabled. Grant consent separately for each meeting."
+                                else "Location tagging disabled. Meeting content and existing location records were not deleted."
+                        } catch (error: Exception) {
+                            status = error.message ?: "Unable to update location preferences."
+                        } finally {
+                            busy = false
+                        }
+                    }
+                }
+            )
         }
         if (globalEnabled) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Allow exact location", fontWeight = FontWeight.SemiBold)
-                    Text("Off uses rounded approximate coordinates.", color = Muted, style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+                    Text("Off by default. Approximate is used unless both exact-consent switches are enabled.", color = Muted, style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
                 }
-                Switch(checked = exactEnabled, onCheckedChange = {
-                    exactEnabled = it
-                    repository.exactEnabled = it
-                })
+                Switch(
+                    checked = globalExact,
+                    enabled = !busy,
+                    onCheckedChange = { enabled ->
+                        scope.launch {
+                            busy = true
+                            try {
+                                val result = backend.updateLocationPreferences(true, enabled)
+                                globalExact = result.optBoolean("allow_exact")
+                                if (!enabled) meetingExact = false
+                                status = if (enabled) "Exact precision is enabled globally; each meeting still needs exact consent."
+                                    else "Exact precision disabled globally."
+                            } catch (error: Exception) {
+                                status = error.message ?: "Unable to update exact-location preference."
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    }
+                )
             }
             OutlinedTextField(
                 value = meetingId,
-                onValueChange = { meetingId = it; meetingEnabled = repository.isMeetingEnabled(it.trim()) },
+                onValueChange = { meetingId = it; meetingEnabled = false; meetingExact = false },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 label = { Text("Meeting ID") },
                 placeholder = { Text("Enter an existing meeting ID") }
             )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { refreshMeetingData() },
+                    enabled = meetingId.isNotBlank() && !busy,
+                    modifier = Modifier.weight(1f)
+                ) { Text("Load meeting") }
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            try {
+                                val result = backend.deleteMeetingLocationData(meetingId.trim())
+                                snapshots = JSONArray()
+                                meetingEnabled = false
+                                meetingExact = false
+                                status = "Deleted " + result.optInt("snapshots_deleted") +
+                                    " location snapshots. The meeting and recording were not changed."
+                            } catch (error: Exception) {
+                                status = error.message ?: "Unable to delete this meeting's location data."
+                            }
+                        }
+                    },
+                    enabled = meetingId.isNotBlank() && snapshots.length() > 0 && !busy,
+                    modifier = Modifier.weight(1f)
+                ) { Text("Delete location data") }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Consent for this meeting", fontWeight = FontWeight.SemiBold)
-                    Text("Required separately for every meeting.", color = Muted, style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+                    Text("Required for start/end snapshots and search.", color = Muted, style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
                 }
                 Switch(
                     checked = meetingEnabled,
-                    enabled = meetingId.isNotBlank(),
-                    onCheckedChange = {
-                        meetingEnabled = it
-                        repository.setMeetingEnabled(meetingId.trim(), it)
+                    enabled = meetingId.isNotBlank() && globalEnabled && !busy,
+                    onCheckedChange = { enabled ->
+                        scope.launch {
+                            busy = true
+                            try {
+                                backend.updateMeetingLocationConsent(meetingId.trim(), enabled, false)
+                                meetingEnabled = enabled
+                                meetingExact = false
+                                status = if (enabled) "Meeting location consent saved."
+                                    else "Meeting location consent revoked. Existing snapshots remain until deleted."
+                            } catch (error: Exception) {
+                                status = error.message ?: "Unable to update meeting consent."
+                            } finally {
+                                busy = false
+                            }
+                        }
                     }
                 )
             }
+            if (meetingEnabled && globalExact) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Allow exact location for this meeting", fontWeight = FontWeight.SemiBold)
+                        Text("Separate explicit consent required.", color = Muted, style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(
+                        checked = meetingExact,
+                        enabled = !busy,
+                        onCheckedChange = { enabled ->
+                            scope.launch {
+                                busy = true
+                                try {
+                                    backend.updateMeetingLocationConsent(meetingId.trim(), true, enabled)
+                                    meetingExact = enabled
+                                    status = if (enabled) "Exact location consent saved for this meeting."
+                                        else "Exact location consent revoked for this meeting."
+                                } catch (error: Exception) {
+                                    status = error.message ?: "Unable to update exact-location consent."
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        }
+                    )
+                }
+            }
             OutlinedTextField(
-                value = venue, onValueChange = { venue = it },
-                modifier = Modifier.fillMaxWidth(), singleLine = true,
-                label = { Text("Venue label (optional)") }
+                value = venue,
+                onValueChange = { venue = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("Venue label (optional)") },
+                placeholder = { Text("Office, client site, conference room…") }
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = { requestSnapshot(LocationBoundary.START) },
-                    enabled = meetingEnabled && meetingId.isNotBlank(),
+                    enabled = meetingEnabled && meetingId.isNotBlank() && !busy,
                     modifier = Modifier.weight(1f)
                 ) { Text("Start snapshot") }
                 Button(
                     onClick = { requestSnapshot(LocationBoundary.END) },
-                    enabled = meetingEnabled && meetingId.isNotBlank(),
+                    enabled = meetingEnabled && meetingId.isNotBlank() && !busy,
                     modifier = Modifier.weight(1f)
                 ) { Text("End snapshot") }
             }
         }
         Text(status, color = Muted, style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
-        Text("${snapshots.size} saved location snapshots", style = androidx.compose.material3.MaterialTheme.typography.labelMedium)
-        snapshots.take(5).forEach { item ->
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("${item.boundary.name.lowercase()} · ${item.precision.name.lowercase()}", fontWeight = FontWeight.SemiBold)
-                Text(item.venueLabel ?: item.capturedAt, color = Muted, style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
-                if (item.latitude != null && item.longitude != null) {
+        Text(snapshots.length().toString() + " saved snapshots for this meeting", style = androidx.compose.material3.MaterialTheme.typography.labelMedium)
+        for (index in 0 until snapshots.length()) {
+            val item = snapshots.optJSONObject(index) ?: continue
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    item.optString("boundary").uppercase() + " · " + item.optString("precision"),
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    item.optString("venue_label").ifBlank { item.optString("captured_at") },
+                    color = Muted,
+                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall
+                )
+                val latitude = if (item.isNull("latitude")) null else item.optDouble("latitude")
+                val longitude = if (item.isNull("longitude")) null else item.optDouble("longitude")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (latitude != null && longitude != null) {
+                        TextButton(onClick = {
+                            val uri = Uri.parse("geo:" + latitude + "," + longitude + "?q=" + latitude + "," + longitude)
+                            try {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                            } catch (_: Exception) {
+                                status = "No map application is available on this device."
+                            }
+                        }) { Text("Open map") }
+                    }
                     TextButton(onClick = {
-                        val uri = Uri.parse("geo:${item.latitude},${item.longitude}?q=${item.latitude},${item.longitude}")
-                        context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-                    }) { Text("Open map") }
+                        scope.launch {
+                            try {
+                                backend.deleteLocationSnapshot(item.optString("id"))
+                                refreshMeetingData()
+                                status = "Location snapshot deleted. The meeting was retained."
+                            } catch (error: Exception) {
+                                status = error.message ?: "Unable to delete snapshot."
+                            }
+                        }
+                    }) { Text("Delete") }
+                }
+                if (globalEnabled && meetingEnabled) {
+                    OutlinedTextField(
+                        value = entityId,
+                        onValueChange = { entityId = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("Account / project entity ID") }
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(
+                            onClick = { associationType = "account" },
+                            modifier = Modifier.weight(1f)
+                        ) { Text(if (associationType == "account") "✓ Account" else "Account") }
+                        OutlinedButton(
+                            onClick = { associationType = "project" },
+                            modifier = Modifier.weight(1f)
+                        ) { Text(if (associationType == "project") "✓ Project" else "Project") }
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    try {
+                                        backend.associateLocationWithEntity(
+                                            item.optString("id"), entityId.trim(), associationType
+                                        )
+                                        status = "Location explicitly associated with " + associationType + "."
+                                    } catch (error: Exception) {
+                                        status = error.message ?: "Unable to associate this location."
+                                    }
+                                }
+                            },
+                            enabled = entityId.isNotBlank() && !busy
+                        ) { Text("Link") }
+                    }
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (globalEnabled) {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("Search locations") },
+                placeholder = { Text("Venue, meeting title, account or project") }
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            try {
+                                searchResults = backend.searchMeetingLocations(query = searchQuery)
+                                status = "Location search returned " + searchResults.length() + " results."
+                            } catch (error: Exception) {
+                                status = error.message ?: "Location search failed."
+                            }
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) { Text("Search") }
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            try {
+                                travelTimeline = backend.getLocationTravelTimeline()
+                                status = "Loaded " + travelTimeline.length() + " travel timeline events."
+                            } catch (error: Exception) {
+                                status = error.message ?: "Unable to load travel timeline."
+                            }
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) { Text("Travel timeline") }
+            }
+            for (index in 0 until searchResults.length()) {
+                val result = searchResults.optJSONObject(index) ?: continue
+                Text(
+                    result.optString("meeting_title", "Meeting") + " · " +
+                        result.optString("venue_label", result.optString("boundary")),
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(result.optString("captured_at"), color = Muted, style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+            }
+            for (index in 0 until travelTimeline.length()) {
+                val event = travelTimeline.optJSONObject(index) ?: continue
+                val distance = if (event.isNull("straight_line_distance_from_previous_meters")) null
+                    else event.optDouble("straight_line_distance_from_previous_meters")
+                Text(
+                    event.optString("captured_at") + " · " +
+                        (distance?.let { String.format("%.0f m straight-line", it) } ?: "First captured location"),
+                    color = Muted,
+                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall
+                )
+            }
+            OutlinedTextField(
+                value = entityId,
+                onValueChange = { entityId = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("Account / project entity ID for briefing") }
+            )
             OutlinedButton(
                 onClick = {
-                    val send = Intent(Intent.ACTION_SEND).setType("application/json")
-                        .putExtra(Intent.EXTRA_TEXT, repository.exportJson())
-                    context.startActivity(Intent.createChooser(send, "Export location data"))
+                    scope.launch {
+                        try {
+                            briefing = backend.getLocationAwareBriefing(entityId.trim())
+                            status = "Loaded consented location context for the selected account/project."
+                        } catch (error: Exception) {
+                            status = error.message ?: "Unable to load location-aware briefing."
+                        }
+                    }
                 },
-                enabled = snapshots.isNotEmpty(),
-                modifier = Modifier.weight(1f)
-            ) { Text("Export") }
-            OutlinedButton(
-                onClick = {
-                    if (meetingId.isNotBlank()) repository.deleteMeeting(meetingId.trim()) else repository.deleteAll()
-                    refresh++
-                    status = "Location metadata deleted independently. Meeting content and recordings were not changed."
-                },
-                enabled = snapshots.isNotEmpty(),
-                modifier = Modifier.weight(1f)
-            ) { Text(if (meetingId.isNotBlank()) "Delete meeting data" else "Delete all") }
+                enabled = entityId.isNotBlank()
+            ) { Text("Load location-aware briefing") }
+            briefing?.let { result ->
+                Text("Associated location records: " + result.optInt("location_context_count"))
+                Text("Recent venues: " + result.optJSONArray("recent_venues").toString(), color = Muted)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            try {
+                                val data = backend.exportLocationData()
+                                val send = Intent(Intent.ACTION_SEND).setType("application/json")
+                                    .putExtra(Intent.EXTRA_TEXT, data.toString(2))
+                                context.startActivity(Intent.createChooser(send, "Export location data"))
+                                status = "Location data export prepared."
+                            } catch (error: Exception) {
+                                status = error.message ?: "Unable to export location data."
+                            }
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) { Text("Export all") }
+                OutlinedButton(
+                    onClick = {
+                        scope.launch {
+                            try {
+                                val result = backend.deleteAllLocationData()
+                                snapshots = JSONArray()
+                                searchResults = JSONArray()
+                                travelTimeline = JSONArray()
+                                briefing = null
+                                globalEnabled = false
+                                globalExact = false
+                                meetingEnabled = false
+                                meetingExact = false
+                                status = "Deleted " + result.optInt("snapshots_deleted") +
+                                    " location snapshots. Meetings, transcripts and audio were retained."
+                            } catch (error: Exception) {
+                                status = error.message ?: "Unable to delete location data."
+                            }
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                ) { Text("Delete all") }
+            }
         }
         Text(
-            "Local-only first increment: cloud sync, account-wide search, customer/project association and cross-device deletion await the owner-scoped API and RLS contract.",
+            "Location records are separate from meeting content. Search, briefings and travel timeline use only consented snapshots and explicit account/project links. Travel distances are straight-line estimates, not routes.",
             color = Muted,
             style = androidx.compose.material3.MaterialTheme.typography.bodySmall
         )
