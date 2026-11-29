@@ -592,6 +592,8 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
     private fun showLocal(record: LocalMeetingRecord) {
         currentLocalRecord = record
         currentMeeting = null
+        meetingMarks = emptyList()
+        humanNotes = emptyList()
         onDetailChanged(
             AudioKeys.event(record.eventId), record.title,
             listOfNotNull(record.meetingId?.let(AudioKeys::meeting))
