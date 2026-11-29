@@ -2,7 +2,7 @@
 
 **Roadmap source:** Meeting Intelligence Combined Product Plan and Roadmap v3.0, 28 November 2026  
 **Implementation branch:** `feature/phase6-contextual-location-intelligence`  
-**Status:** Privacy baseline approved by the product owner; first Android increment implemented locally. Server sync remains gated on the shared API/RLS contract.
+**Status:** Privacy baseline approved; Android, web, iOS and API first-pass implementations are in place. API schema/RLS and consent guards are deployed. Client CI verification and lifecycle refinements remain in progress.
 
 ## Scope
 
@@ -92,12 +92,12 @@ The roadmap does not specify a detailed schema, retention period, geocoding prov
 
 ## Implementation status — first Android increment
 
-- Added local-only snapshot model and persistence, with global opt-in and per-meeting consent checks. Snapshot JSON is encrypted at rest with an AES-GCM key held by Android Keystore.
-- Added a foreground one-shot location capture path. Approximate coordinates are rounded before persistence; exact coordinates require the separate exact-location setting and fine permission.
-- Added start/end snapshot actions, optional user-entered venue labels, a map handoff initiated by the user, JSON export and independent per-meeting/all-location deletion.
+- Added global opt-in, per-meeting consent and exact-location opt-in, backed by the authenticated API.
+- Added foreground one-shot location capture. Approximate coordinates are rounded by the client and API; exact coordinates require separate global and per-meeting consent and foreground fine permission.
+- Added start/end snapshot actions, optional user-entered venue labels, explicit map handoff, API-backed location search, account/project association, location-aware briefings, travel timeline, JSON export and independent per-meeting/all-location deletion.
 - Declared only coarse and fine location permissions. No background location permission, location foreground service, geofence or polling has been added.
 - The UI is currently surfaced on the Overview screen and asks for an existing meeting ID. It is not yet automatically wired to the recorder's start/stop lifecycle.
-- Snapshot data is stored locally on the device. It is not synchronized to Supabase/API and is not visible on other clients.
+- Snapshot data is stored in the shared Supabase-backed API and is available to authorized clients under owner-scoped RLS.
 - The API repository/schema/RLS work, account-level export/delete, search, customer/project association, location-aware briefing and travel timeline remain outstanding. Do not describe Phase 6 as complete.
 
-The local first increment is intentionally limited: location records must not be mistaken for server-backed meeting metadata. Before enabling cloud sync, implement and test authenticated owner scoping, meeting ownership validation, independent deletion and RLS in the shared backend.
+The first client increment requires an existing synced meeting ID. Start/end snapshots are explicit user actions rather than background or automatic continuous capture. The shared API validates meeting ownership, global and per-meeting consent, exact precision, account/project entity ownership and independent deletion.
