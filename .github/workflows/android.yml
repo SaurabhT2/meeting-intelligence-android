@@ -2,38 +2,154 @@ name: Android CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "feature/**"]
   pull_request:
-    branches: [main]
+    branches: [main, "feature/**"]
 
 permissions:
   contents: read
 
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # Hosted runner owns deterministic build and static validation.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.9"
       - uses: android-actions/setup-android@v3
         with:
-          # The legacy "tools" SDK package is retired and makes sdkmanager fail.
           packages: "platform-tools"
-      - name: Install Android SDK platform
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Cache NDK and CMake
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/ndk
+            ${{ env.ANDROID_HOME }}/cmake
+          key: android-native-${{ runner.os }}-ndk28.0.13004108-cmake3.22.1
+      - name: Install Android SDK, NDK and CMake
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;28.0.13004108" "cmake;3.22.1"
       - name: Run unit tests
-        run: gradle testDebugUnitTest
+        run: ./gradlew testDebugUnitTest
+      - name: Lint
+        run: ./gradlew lintDebug
       - name: Assemble debug APK
-        run: gradle assembleDebug
+        run: ./gradlew assembleDebug
+      - name: Verify native libraries are 16 KB aligned
+        run: ./scripts/check-16kb-alignment.sh app/build/outputs/apk/debug/app-debug.apk
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: voice-transcriber-debug
+          name: meeting-workspace-android-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+  emulator-acceptance:
+    # Samvad is the owner-controlled Windows runner with the local API 36 AVD.
+    # Never execute PR code on this self-hosted machine. Run only on pushes to
+    # the consolidated trusted branch.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/phase4-5-executive-memory-agents'
+    needs: build
+    runs-on: [self-hosted, Windows, X64]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Configure Samvad Android SDK
+        shell: pwsh
+        run: |
+          $sdk = Join-Path $env:LOCALAPPDATA 'Android\Sdk'
+          if (!(Test-Path "$sdk\platform-tools\adb.exe")) {
+            throw "Android SDK platform-tools not found at $sdk"
+          }
+          "ANDROID_HOME=$sdk" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "ANDROID_SDK_ROOT=$sdk" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "$sdk\platform-tools" | Out-File -FilePath $env:GITHUB_PATH -Append
+          "$sdk\emulator" | Out-File -FilePath $env:GITHUB_PATH -Append
+          "$sdk\cmdline-tools\latest\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+      - name: Verify local Android SDK packages
+        shell: pwsh
+        run: |
+          $sdkmanager = Join-Path $env:ANDROID_HOME 'cmdline-tools\latest\bin\sdkmanager.bat'
+          if (Test-Path $sdkmanager) {
+            & $sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "ndk;28.0.13004108" "cmake;3.22.1"
+            if ($LASTEXITCODE -ne 0) { throw "sdkmanager failed with exit code $LASTEXITCODE" }
+          } else {
+            Write-Host "sdkmanager not found; relying on preinstalled Android SDK packages."
+          }
+      - name: Boot or detect Samvad emulator and run instrumentation tests
+        shell: pwsh
+        run: |
+          $emulatorProcess = $null
+          $serial = $null
+          try {
+            $online = & adb devices | Select-String -Pattern '^emulator-\d+\s+device$' | Select-Object -First 1
+            if ($online) {
+              $serial = (($online.ToString() -split '\s+')[0])
+              Write-Host "Using already-running emulator $serial"
+            } else {
+              $avd = 'Medium_Phone_API_36.0'
+              $emulatorExe = Join-Path $env:ANDROID_HOME 'emulator\emulator.exe'
+              if (!(Test-Path $emulatorExe)) { throw "Android emulator executable not found: $emulatorExe" }
+              $avdList = & $emulatorExe -list-avds
+              if ($avdList -notcontains $avd) { throw "Required Samvad AVD '$avd' is not installed." }
+              $emulatorProcess = Start-Process -FilePath $emulatorExe -ArgumentList @('-avd', $avd, '-gpu', 'host', '-no-snapshot-load', '-no-window', '-no-audio', '-no-boot-anim') -PassThru
+              Write-Host "Started emulator process $($emulatorProcess.Id)"
+              $deadline = (Get-Date).AddMinutes(4)
+              while ((Get-Date) -lt $deadline) {
+                Start-Sleep -Seconds 5
+                $online = & adb devices | Select-String -Pattern '^emulator-\d+\s+device$' | Select-Object -First 1
+                if ($online) {
+                  $serial = (($online.ToString() -split '\s+')[0])
+                  break
+                }
+              }
+              if (!$serial) { throw "Samvad emulator did not become available through ADB within four minutes." }
+            }
+
+            $bootDeadline = (Get-Date).AddMinutes(4)
+            $booted = $false
+            while ((Get-Date) -lt $bootDeadline) {
+              $bootState = (& adb -s $serial shell getprop sys.boot_completed 2>$null | Out-String).Trim()
+              if ($bootState -eq '1') { $booted = $true; break }
+              Start-Sleep -Seconds 5
+            }
+            if (!$booted) { throw "Emulator $serial did not finish booting." }
+
+            & adb -s $serial shell settings put global window_animation_scale 0
+            & adb -s $serial shell settings put global transition_animation_scale 0
+            & adb -s $serial shell settings put global animator_duration_scale 0
+            & .\gradlew.bat connectedDebugAndroidTest -PwhisperAbis=x86_64
+            if ($LASTEXITCODE -ne 0) { throw "Instrumentation tests failed with exit code $LASTEXITCODE" }
+          }
+          finally {
+            if ($emulatorProcess) {
+              if ($serial) { & adb -s $serial emu kill }
+              if (!$?) { Stop-Process -Id $emulatorProcess.Id -Force -ErrorAction SilentlyContinue }
+            }
+          }
+      - name: Upload instrumentation test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: samvad-android-emulator-test-reports
+          path: |
+            app/build/reports/androidTests/connected/**
+            app/build/outputs/androidTest-results/connected/**
+          if-no-files-found: warn
