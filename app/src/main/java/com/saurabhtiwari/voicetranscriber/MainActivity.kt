@@ -201,6 +201,7 @@ private fun AskMeetingsContent(backend: WorkspaceBackend) {
     var answer by remember { mutableStateOf<JSONObject?>(null) }
     var error by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var saved by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
@@ -237,6 +238,7 @@ private fun AskMeetingsContent(backend: WorkspaceBackend) {
                     busy = true
                     error = ""
                     answer = null
+                    saved = false
                     try {
                         answer = backend.askMeetings(question, meetingId.trim().ifBlank { null })
                     } catch (failure: Exception) {
@@ -267,6 +269,23 @@ private fun AskMeetingsContent(backend: WorkspaceBackend) {
                         color = Muted
                     )
                     val citations = response.optJSONArray("citations") ?: org.json.JSONArray()
+                    if (citations.length() > 0) {
+                        OutlinedButton(
+                            onClick = {
+                                scope.launch {
+                                    try {
+                                        backend.saveAssistantAnswer(question, response)
+                                        saved = true
+                                    } catch (failure: Exception) {
+                                        error = failure.message ?: "Unable to save this answer."
+                                    }
+                                }
+                            },
+                            enabled = !saved
+                        ) {
+                            Text(if (saved) "Saved to workspace" else "Save answer")
+                        }
+                    }
                     for (index in 0 until citations.length()) {
                         val citation = citations.optJSONObject(index) ?: continue
                         Card(colors = CardDefaults.cardColors(containerColor = BlueTint)) {
