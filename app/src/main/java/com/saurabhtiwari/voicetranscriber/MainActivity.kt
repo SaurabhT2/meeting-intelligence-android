@@ -451,7 +451,7 @@ private fun MeetingWorkspaceScreen(
                         cloudStatus = vm.cloudStatus,
                         cloudJob = vm.cloudJob,
                         onLocalTranscribe = { vm.startLocalTranscription() },
-                        onCloudTranscribe = { vm.startSharedGpuTranscription() },
+                        onCloudTranscribe = { model, prompt -> vm.startSharedGpuTranscription(model, prompt) },
                         onCancelLocal = { vm.cancelLocalTranscription() },
                         onCancelCloud = { vm.cancelSharedGpuTranscription() },
                         canTranscribe = vm.selectedUri != null && !recording.active
@@ -988,7 +988,7 @@ private fun TranscribeContent(
             confirmButton = {
                 TextButton(onClick = {
                     showCloudConsent = false
-                    onCloudTranscribe()
+                    onCloudTranscribe(selectedCloudModel, customVocabulary)
                 }) { Text("Upload audio") }
             },
             dismissButton = {
