@@ -788,6 +788,31 @@ class WorkspaceBackend(context: Context) {
         }
     }
 
+    suspend fun createNotesTemplate(
+        name: String,
+        prompt: String,
+        sectionNames: List<String>
+    ): WorkspaceNotesTemplate = authed { token ->
+        val sections = JSONArray()
+        sectionNames.forEachIndexed { index, heading ->
+            val key = heading.lowercase()
+                .replace(Regex("[^a-z0-9]+"), "_")
+                .trim('_')
+                .ifBlank { "section_${index + 1}" }
+            sections.put(JSONObject().put("key", key).put("heading", heading))
+        }
+        requestJson(
+            "POST",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/notes/templates",
+            bearerToken = token,
+            body = JSONObject()
+                .put("name", name.trim())
+                .put("description", "Custom meeting summary template")
+                .put("prompt", prompt.trim())
+                .put("sections", sections)
+        ).toWorkspaceNotesTemplate()
+    }
+
     suspend fun getMeetingNotes(meetingId: String, templateId: String): JSONObject = authed { token ->
         val url = Uri.parse(WorkspaceConfig.API_BASE_URL + "/api/v1/meetings/$meetingId/notes")
             .buildUpon()
