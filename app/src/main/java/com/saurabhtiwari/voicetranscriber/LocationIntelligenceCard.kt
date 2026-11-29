@@ -222,7 +222,7 @@ internal fun LocationIntelligenceCard(
             }
         }
         Text(
-            "Location is off by default. Captures are one-shot foreground actions; no background tracking or continuous location collection.",
+            "Location is off by default. After global and meeting consent, snapshots are saved to your authenticated private workspace. Captures are one-shot foreground actions; no background tracking or continuous collection.",
             color = Muted,
             style = androidx.compose.material3.MaterialTheme.typography.bodySmall
         )
