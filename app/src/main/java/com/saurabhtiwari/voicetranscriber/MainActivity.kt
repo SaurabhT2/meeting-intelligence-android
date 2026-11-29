@@ -721,7 +721,7 @@ private fun MeetingWorkspaceScreen(
                     )
                 }
                 WorkspaceTab.HISTORY -> Column(Modifier.weight(1f)) {
-                    vm.currentMeeting?.let { LocationIntelligenceCard(defaultMeetingId = it.meetingId) }
+                    vm.currentMeeting?.let { LocationIntelligenceCard(defaultMeetingId = it.meetingId, availableMeetings = vm.history) }
                     HistoryContent(
                     modifier = Modifier.weight(1f),
                     recordings = vm.history,
