@@ -498,6 +498,7 @@ private fun MeetingWorkspaceScreen(
                         notesTemplates = vm.notesTemplates,
                         selectedNotesTemplateId = vm.selectedNotesTemplateId,
                         onSelectNotesTemplate = vm::selectNotesTemplate,
+                        onCreateNotesTemplate = vm::createNotesTemplate,
                         meetingFolders = vm.meetingFolders,
                         availableTags = vm.availableTags,
                         meetingFolderId = vm.meetingFolderId,
@@ -1077,12 +1078,17 @@ private fun HistoryContent(
                         style = MaterialTheme.typography.labelSmall
                     )
                     var templateMenu by remember { mutableStateOf(false) }
+                    var showNewTemplate by remember { mutableStateOf(false) }
+                    var newTemplateName by remember { mutableStateOf("") }
+                    var newTemplatePrompt by remember { mutableStateOf("") }
+                    var newTemplateSections by remember { mutableStateOf("Key points, Decisions, Action items, Risks") }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Summary template", color = Muted, style = MaterialTheme.typography.labelSmall)
                         Spacer(Modifier.weight(1f))
                         TextButton(onClick = { templateMenu = true }, enabled = !notesBusy) {
                             Text(tools.notesTemplates.firstOrNull { it.id == tools.selectedNotesTemplateId }?.name ?: "General meeting")
                         }
+                        TextButton(onClick = { showNewTemplate = true }, enabled = !notesBusy) { Text("Create") }
                         DropdownMenu(expanded = templateMenu, onDismissRequest = { templateMenu = false }) {
                             tools.notesTemplates.forEach { template ->
                                 DropdownMenuItem(
@@ -1094,6 +1100,57 @@ private fun HistoryContent(
                                 )
                             }
                         }
+                    }
+                    if (showNewTemplate) {
+                        AlertDialog(
+                            onDismissRequest = { showNewTemplate = false },
+                            title = { Text("Create summary template") },
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedTextField(
+                                        value = newTemplateName,
+                                        onValueChange = { newTemplateName = it },
+                                        label = { Text("Template name") },
+                                        singleLine = true
+                                    )
+                                    OutlinedTextField(
+                                        value = newTemplatePrompt,
+                                        onValueChange = { newTemplatePrompt = it },
+                                        label = { Text("Instructions for the AI") },
+                                        minLines = 3
+                                    )
+                                    OutlinedTextField(
+                                        value = newTemplateSections,
+                                        onValueChange = { newTemplateSections = it },
+                                        label = { Text("Sections (comma separated)") },
+                                        minLines = 2
+                                    )
+                                }
+                            },
+                            confirmButton = {
+                                TextButton(
+                                    onClick = {
+                                        val sections = newTemplateSections.split(",")
+                                            .map { it.trim() }
+                                            .filter { it.isNotBlank() }
+                                        tools.onCreateNotesTemplate(
+                                            newTemplateName.trim(),
+                                            newTemplatePrompt.trim(),
+                                            sections
+                                        )
+                                        newTemplateName = ""
+                                        newTemplatePrompt = ""
+                                        showNewTemplate = false
+                                    },
+                                    enabled = newTemplateName.isNotBlank() &&
+                                        newTemplatePrompt.isNotBlank() &&
+                                        newTemplateSections.isNotBlank()
+                                ) { Text("Create template") }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { showNewTemplate = false }) { Text("Cancel") }
+                            }
+                        )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = onLoadNotes, enabled = !notesBusy, modifier = Modifier.weight(1f)) {
