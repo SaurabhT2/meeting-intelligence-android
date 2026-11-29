@@ -15,7 +15,9 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # Pin to the supported 24.04 image; ubuntu-latest moved to 26.04 and the
+    # Android emulator action failed to expose emulator-5554 on that runner.
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
