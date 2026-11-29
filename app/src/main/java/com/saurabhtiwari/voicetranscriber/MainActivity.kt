@@ -491,6 +491,7 @@ private fun MeetingWorkspaceScreen(
                         player = player,
                         onTogglePlay = vm::togglePlayback,
                         onSeekMs = vm::seekPlayback,
+                        onSpeedChange = vm::setPlaybackSpeed,
                         onPlayFrom = vm::playFrom,
                         speakerAliases = vm.speakerAliases,
                         onRenameSpeaker = vm::renameSpeaker,
