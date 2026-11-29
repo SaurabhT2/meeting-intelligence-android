@@ -514,6 +514,14 @@ class WorkspaceBackend(context: Context) {
         }
     }
 
+    suspend fun getMeetingAudioDownload(meetingId: String): JSONObject = authed { token ->
+        requestJson(
+            "GET",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/library/meetings/$meetingId/audio",
+            bearerToken = token
+        )
+    }
+
     suspend fun getMeetingIntelligencePreferences(): JSONObject = authed { token ->
         requestJson(
             "GET",
