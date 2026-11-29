@@ -534,6 +534,35 @@ class WorkspaceBackend(context: Context) {
             }
         }
 
+    suspend fun saveAssistantAnswer(question: String, result: JSONObject): JSONObject =
+        withContext(Dispatchers.IO) {
+            authed { token ->
+                val citations = result.optJSONArray("citations") ?: JSONArray()
+                val meetingIds = JSONArray()
+                val seen = mutableSetOf<String>()
+                for (index in 0 until citations.length()) {
+                    val meetingId = citations.optJSONObject(index)?.optString("meeting_id").orEmpty()
+                    if (meetingId.isNotBlank() && seen.add(meetingId)) meetingIds.put(meetingId)
+                }
+                require(meetingIds.length() > 0) { "There is no cited meeting evidence to save." }
+                val body = JSONObject()
+                    .put("title", "Saved meeting answer")
+                    .put("question", question.trim())
+                    .put("answer", result.optString("answer"))
+                    .put("citations", citations)
+                    .put("meeting_ids", meetingIds)
+                    .put("confidence", result.optString("confidence", "low"))
+                    .put("prompt_version", result.optString("prompt_version"))
+                requestJson(
+                    "POST",
+                    WorkspaceConfig.API_BASE_URL.trimEnd('/') + "/api/v1/assistant/answers",
+                    publicHeaders,
+                    token,
+                    body
+                )
+            }
+        }
+
     suspend fun getMeetingAudioDownload(meetingId: String): JSONObject = authed { token ->
         requestJson(
             "GET",
