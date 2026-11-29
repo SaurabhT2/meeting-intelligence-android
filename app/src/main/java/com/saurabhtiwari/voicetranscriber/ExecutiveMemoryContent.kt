@@ -61,6 +61,17 @@ fun ExecutiveMemoryContent(
             }
         }
 
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Executive Memory retention · 365 days", fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Derived memory is automatically deleted after 365 days. Original meetings, transcripts, recordings and Commitment Ledger items are not affected.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
         if (loading && briefing == null) {
             CircularProgressIndicator()
         } else if (briefing == null) {
