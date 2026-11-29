@@ -489,11 +489,11 @@ internal fun LocationIntelligenceCard(
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedButton(
-                            onClick = { associationType = "account" },
+                            onClick = { associationType = "account"; entityId = "" },
                             modifier = Modifier.weight(1f)
                         ) { Text(if (associationType == "account") "✓ Account" else "Account") }
                         OutlinedButton(
-                            onClick = { associationType = "project" },
+                            onClick = { associationType = "project"; entityId = "" },
                             modifier = Modifier.weight(1f)
                         ) { Text(if (associationType == "project") "✓ Project" else "Project") }
                         Button(
