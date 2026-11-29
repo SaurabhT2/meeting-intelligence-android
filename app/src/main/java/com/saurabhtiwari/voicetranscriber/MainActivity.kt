@@ -202,8 +202,22 @@ private fun AskMeetingsContent(backend: WorkspaceBackend) {
     var error by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var saved by remember { mutableStateOf(false) }
+    var savedAnswers by remember { mutableStateOf(org.json.JSONArray()) }
+    var savedAnswersBusy by remember { mutableStateOf(false) }
+    var savedAnswersError by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+
+    LaunchedEffect(backend) {
+        savedAnswersBusy = true
+        try {
+            savedAnswers = backend.listSavedAssistantAnswers()
+        } catch (failure: Exception) {
+            savedAnswersError = failure.message ?: "Unable to load saved answers."
+        } finally {
+            savedAnswersBusy = false
+        }
+    }
 
     Column(
         modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
@@ -276,6 +290,7 @@ private fun AskMeetingsContent(backend: WorkspaceBackend) {
                                     try {
                                         backend.saveAssistantAnswer(question, response)
                                         saved = true
+                                        savedAnswers = backend.listSavedAssistantAnswers()
                                     } catch (failure: Exception) {
                                         error = failure.message ?: "Unable to save this answer."
                                     }
@@ -312,6 +327,81 @@ private fun AskMeetingsContent(backend: WorkspaceBackend) {
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+
+        Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Column(
+                Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Saved answers",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.weight(1f))
+                    OutlinedButton(
+                        onClick = {
+                            scope.launch {
+                                savedAnswersBusy = true
+                                savedAnswersError = ""
+                                try {
+                                    savedAnswers = backend.listSavedAssistantAnswers()
+                                } catch (failure: Exception) {
+                                    savedAnswersError = failure.message ?: "Unable to refresh saved answers."
+                                } finally {
+                                    savedAnswersBusy = false
+                                }
+                            }
+                        },
+                        enabled = !savedAnswersBusy
+                    ) {
+                        if (savedAnswersBusy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        else Text("Refresh")
+                    }
+                }
+                if (savedAnswersError.isNotBlank()) {
+                    InfoMessage(savedAnswersError, Color(0xFFFFEEEE), Color(0xFFB33C46))
+                }
+                if (!savedAnswersBusy && savedAnswers.length() == 0) {
+                    Text("No saved answers yet.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                }
+                for (index in 0 until savedAnswers.length()) {
+                    val item = savedAnswers.optJSONObject(index) ?: continue
+                    val answerId = item.optString("id")
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(item.optString("title", "Saved answer"), fontWeight = FontWeight.SemiBold)
+                        Text(item.optString("question"), style = MaterialTheme.typography.labelMedium, color = Muted)
+                        Text(item.optString("answer"), style = MaterialTheme.typography.bodyMedium)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                item.optString("confidence", "low") + " confidence",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Muted
+                            )
+                            Spacer(Modifier.weight(1f))
+                            TextButton(
+                                onClick = {
+                                    scope.launch {
+                                        try {
+                                            backend.deleteSavedAssistantAnswer(answerId)
+                                            savedAnswers = backend.listSavedAssistantAnswers()
+                                        } catch (failure: Exception) {
+                                            savedAnswersError = failure.message ?: "Unable to delete saved answer."
+                                        }
+                                    }
+                                }
+                            ) {
+                                Text("Delete")
+                            }
+                        }
+                    }
+                    if (index < savedAnswers.length() - 1) {
+                        androidx.compose.material3.HorizontalDivider()
                     }
                 }
             }
