@@ -409,7 +409,10 @@ private fun MeetingWorkspaceScreen(
                             audioPicker.launch(arrayOf("audio/*", "video/mp4"))
                         },
                         onTranscribe = { vm.tab = WorkspaceTab.TRANSCRIBE },
-                        onHistory = { vm.tab = WorkspaceTab.HISTORY; vm.refreshHistory() }
+                        onHistory = { vm.tab = WorkspaceTab.HISTORY; vm.refreshHistory() },
+                        autoGenerateNotes = vm.autoGenerateNotes,
+                        preferencesLoading = vm.preferencesLoading,
+                        onAutoGenerateNotesChange = vm::setAutoGenerateNotes
                     )
                 }
                 WorkspaceTab.TRANSCRIBE -> ScrollingTab {
@@ -549,7 +552,10 @@ private fun OverviewContent(
     onRecord: () -> Unit,
     onUpload: () -> Unit,
     onTranscribe: () -> Unit,
-    onHistory: () -> Unit
+    onHistory: () -> Unit,
+    autoGenerateNotes: Boolean,
+    preferencesLoading: Boolean,
+    onAutoGenerateNotesChange: (Boolean) -> Unit
 ) {
     var showCloudConsent by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -608,6 +614,29 @@ private fun OverviewContent(
                 Button(onClick = onTranscribe, modifier = Modifier.weight(1f)) {
                     Text("Transcription options")
                 }
+            }
+        }
+        WorkspaceCard {
+            PanelHeading(
+                icon = Icons.Default.AutoAwesome,
+                title = "Automatic meeting summaries",
+                subtitle = "Choose whether summaries are generated after transcription.",
+                tag = "OPTIONAL AUTOMATION"
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Generate a summary automatically", fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Opt in to have your configured notes worker create a General meeting summary after a transcript is saved.",
+                        color = Muted,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                Switch(
+                    checked = autoGenerateNotes,
+                    onCheckedChange = onAutoGenerateNotesChange,
+                    enabled = !preferencesLoading
+                )
             }
         }
         WorkspaceCard {
