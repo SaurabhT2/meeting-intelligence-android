@@ -2,7 +2,7 @@
 
 **Roadmap source:** Meeting Intelligence Combined Product Plan and Roadmap v3.0, 28 November 2026  
 **Implementation branch:** `feature/phase6-contextual-location-intelligence`  
-**Status:** Design baseline — privacy approval required before location collection is enabled.
+**Status:** Privacy baseline approved by the product owner; first Android increment implemented locally. Server sync remains gated on the shared API/RLS contract.
 
 ## Scope
 
@@ -21,9 +21,9 @@ Phase 6 consists of the following roadmap capabilities:
 | P6-09 | Travel timeline | Show chronological meeting location snapshots; do not infer routes or stops between snapshots |
 | P6-10 | Independent export and delete | Export and delete location metadata independently of recordings, transcripts, notes and ledgers |
 
-## Privacy gate — must be approved before implementation of collection
+## Approved privacy baseline
 
-The roadmap explicitly gates Phase 6 on an approved privacy design. The following is the proposed baseline for review, not a claim that the owner has approved it.
+The roadmap gates Phase 6 on an approved privacy design. The product owner approved this baseline on 29 November 2026.
 
 1. Location tagging is **off by default**. No location permission is requested during onboarding or ordinary recording.
 2. Enabling location tagging requires a clear explanation and an affirmative user action in Settings.
@@ -88,3 +88,16 @@ All operations must validate meeting ownership server-side. Database policies mu
 ## Dependencies and open decisions
 
 The roadmap does not specify a detailed schema, retention period, geocoding provider, map provider, or exact consent wording. These must be decided and approved before implementing collection. The current Android architecture document describes the shared meeting API but does not define location endpoints. Confirm the backend repository and add the contract, migration and RLS tests there before wiring network sync in Android.
+
+
+## Implementation status — first Android increment
+
+- Added local-only snapshot model and persistence, with global opt-in and per-meeting consent checks.
+- Added a foreground one-shot location capture path. Approximate coordinates are rounded before persistence; exact coordinates require the separate exact-location setting and fine permission.
+- Added start/end snapshot actions, optional user-entered venue labels, a map handoff initiated by the user, JSON export and independent per-meeting/all-location deletion.
+- Declared only coarse and fine location permissions. No background location permission, location foreground service, geofence or polling has been added.
+- The UI is currently surfaced on the Overview screen and asks for an existing meeting ID. It is not yet automatically wired to the recorder's start/stop lifecycle.
+- Snapshot data is stored locally on the device. It is not synchronized to Supabase/API and is not visible on other clients.
+- The API repository/schema/RLS work, account-level export/delete, search, customer/project association, location-aware briefing and travel timeline remain outstanding. Do not describe Phase 6 as complete.
+
+The local first increment is intentionally limited: location records must not be mistaken for server-backed meeting metadata. Before enabling cloud sync, implement and test authenticated owner scoping, meeting ownership validation, independent deletion and RLS in the shared backend.
