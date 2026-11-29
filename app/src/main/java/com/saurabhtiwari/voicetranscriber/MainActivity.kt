@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
@@ -612,6 +613,12 @@ private fun MeetingWorkspaceScreen(
                     label = { Text("Memory") }
                 )
                 NavigationBarItem(
+                    selected = vm.tab == WorkspaceTab.LOCATION,
+                    onClick = { vm.tab = WorkspaceTab.LOCATION },
+                    icon = { androidx.compose.material3.Icon(Icons.Default.Place, null) },
+                    label = { Text("Places") }
+                )
+                NavigationBarItem(
                     selected = vm.tab == WorkspaceTab.ASK,
                     onClick = { vm.tab = WorkspaceTab.ASK },
                     icon = { androidx.compose.material3.Icon(Icons.Default.AutoAwesome, null) },
@@ -695,6 +702,9 @@ private fun MeetingWorkspaceScreen(
                     onReviewObservation = vm::reviewMemoryObservation,
                     onUpdateDecision = vm::updateMemoryDecision
                 )
+                WorkspaceTab.LOCATION -> ScrollingTab {
+                    LocationIntelligenceCard()
+                }
                 WorkspaceTab.ASK -> ScrollingTab {
                     AskMeetingsContent(backend = WorkspaceServices.from(context).backend)
                 }
