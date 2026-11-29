@@ -73,6 +73,7 @@ internal class HistoryTools(
     val player: PlayerState,
     val onTogglePlay: () -> Unit,
     val onSeekMs: (Int) -> Unit,
+    val onSpeedChange: (Float) -> Unit,
     val onPlayFrom: (Double) -> Unit,
     val speakerAliases: Map<String, String>,
     val onRenameSpeaker: (speakerId: String, name: String) -> Unit,
@@ -118,7 +119,12 @@ internal fun HistorySearchField(query: String, searching: Boolean, onChange: (St
 
 /** Play/pause and a seek bar for the open recording's audio; nothing is drawn when there is no audio. */
 @Composable
-internal fun PlayerBar(state: PlayerState, onToggle: () -> Unit, onSeekMs: (Int) -> Unit) {
+internal fun PlayerBar(
+    state: PlayerState,
+    onToggle: () -> Unit,
+    onSeekMs: (Int) -> Unit,
+    onSpeedChange: (Float) -> Unit
+) {
     if (state.error.isNotEmpty()) {
         Text(state.error, color = Amber, style = MaterialTheme.typography.labelSmall)
         return
@@ -150,6 +156,26 @@ internal fun PlayerBar(state: PlayerState, onToggle: () -> Unit, onSeekMs: (Int)
             style = MaterialTheme.typography.labelSmall,
             modifier = Modifier.padding(start = 6.dp)
         )
+        var speedMenu by remember { mutableStateOf(false) }
+        Box {
+            TextButton(onClick = { speedMenu = true }) {
+                Text(
+                    if (state.speed == state.speed.toInt().toFloat()) "${state.speed.toInt()}x"
+                    else "${state.speed}x"
+                )
+            }
+            DropdownMenu(expanded = speedMenu, onDismissRequest = { speedMenu = false }) {
+                listOf(0.75f, 1f, 1.25f, 1.5f, 2f).forEach { speed ->
+                    DropdownMenuItem(
+                        text = { Text("${speed}x") },
+                        onClick = {
+                            onSpeedChange(speed)
+                            speedMenu = false
+                        }
+                    )
+                }
+            }
+        }
     }
 }
 
