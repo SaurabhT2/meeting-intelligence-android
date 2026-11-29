@@ -793,6 +793,19 @@ class WorkspaceBackend(context: Context) {
         return (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.toWorkspaceActionItem() }
     }
 
+    /** Loads the owner-scoped daily/weekly Executive Memory briefing. */
+    suspend fun loadExecutiveMemoryBriefing(period: String = "week"): ExecutiveMemoryBriefing {
+        val url = Uri.parse(WorkspaceConfig.API_BASE_URL + "/api/v1/memory/briefing")
+            .buildUpon()
+            .appendQueryParameter("period", period)
+            .build()
+            .toString()
+        val response = authed { token ->
+            requestText("GET", url, bearerToken = token)
+        }
+        return JSONObject(response).toExecutiveMemoryBriefing()
+    }
+
     suspend fun createActionItem(
         meetingId: String,
         text: String,
