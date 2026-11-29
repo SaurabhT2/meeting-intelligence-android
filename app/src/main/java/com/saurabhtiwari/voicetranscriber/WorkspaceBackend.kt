@@ -524,6 +524,61 @@ class WorkspaceBackend(context: Context) {
         return (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.optNullableString("meeting_id") }.toSet()
     }
 
+    /** Loads the signed-in user's cross-meeting action ledger. */
+    suspend fun loadActionItems(status: String? = null): List<WorkspaceActionItem> {
+        val builder = Uri.parse(WorkspaceConfig.API_BASE_URL + "/api/v1/library/actions").buildUpon()
+        status?.let { builder.appendQueryParameter("status", it) }
+        val response = authed { token ->
+            requestText("GET", builder.build().toString(), bearerToken = token)
+        }
+        val rows = JSONArray(response.ifBlank { "[]" })
+        return (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.toWorkspaceActionItem() }
+    }
+
+    suspend fun createActionItem(
+        meetingId: String,
+        text: String,
+        assignee: String?,
+        dueDate: String?,
+        evidenceStartSeconds: Double?
+    ): WorkspaceActionItem = authed { token ->
+        val body = JSONObject()
+            .put("meeting_id", meetingId)
+            .put("text", text.trim())
+            .put("assignee", assignee?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
+            .put("due_date", dueDate?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
+            .put(
+                "evidence_start_seconds",
+                evidenceStartSeconds?.let { it } ?: JSONObject.NULL
+            )
+        requestJson(
+            "POST",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/library/actions",
+            bearerToken = token,
+            body = body
+        ).toWorkspaceActionItem()
+    }
+
+    suspend fun updateActionStatus(actionId: String, status: String): WorkspaceActionItem =
+        authed { token ->
+            requestJson(
+                "PATCH",
+                WorkspaceConfig.API_BASE_URL + "/api/v1/library/actions/$actionId",
+                bearerToken = token,
+                body = JSONObject().put("status", status)
+            ).toWorkspaceActionItem()
+        }
+
+    suspend fun deleteActionItem(actionId: String) {
+        authed { token ->
+            requestText(
+                "DELETE",
+                WorkspaceConfig.API_BASE_URL + "/api/v1/library/actions/$actionId",
+                bearerToken = token
+            )
+        }
+    }
+
     private fun rowCount(responseText: String): Int =
         if (responseText.isBlank()) 0 else JSONArray(responseText).length()
 
@@ -797,6 +852,19 @@ class WorkspaceBackend(context: Context) {
             connection.disconnect()
         }
     }
+
+    private fun JSONObject.toWorkspaceActionItem() = WorkspaceActionItem(
+        id = getString("id"),
+        meetingId = getString("meeting_id"),
+        text = getString("text"),
+        assignee = optNullableString("assignee"),
+        dueDate = optNullableString("due_date"),
+        status = optString("status", "open"),
+        evidenceStartSeconds = if (isNull("evidence_start_seconds")) null
+            else optDouble("evidence_start_seconds").takeIf { it.isFinite() },
+        createdAt = optString("created_at"),
+        completedAt = optNullableString("completed_at")
+    )
 
     private fun JSONObject.toCloudJob() = CloudJob(
         jobId = optString("job_id"),
