@@ -510,6 +510,23 @@ class WorkspaceBackend(context: Context) {
         }
     }
 
+    suspend fun getMeetingIntelligencePreferences(): JSONObject = authed { token ->
+        requestJson(
+            "GET",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/library/preferences",
+            bearerToken = token
+        )
+    }
+
+    suspend fun updateAutoGenerateNotes(enabled: Boolean): JSONObject = authed { token ->
+        requestJson(
+            "PATCH",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/library/preferences",
+            bearerToken = token,
+            body = JSONObject().put("auto_generate_notes", enabled)
+        )
+    }
+
     suspend fun loadFolders(): List<WorkspaceFolder> {
         val response = authed { token ->
             requestText(
