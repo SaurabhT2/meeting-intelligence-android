@@ -74,19 +74,19 @@ jobs:
       - name: Configure Samvad Android SDK
         shell: pwsh
         run: |
-          $sdk = Join-Path $env:LOCALAPPDATA 'Android\\Sdk'
-          if (!(Test-Path "$sdk\\platform-tools\\adb.exe")) {
+          $sdk = Join-Path $env:LOCALAPPDATA 'Android\Sdk'
+          if (!(Test-Path "$sdk\platform-tools\adb.exe")) {
             throw "Android SDK platform-tools not found at $sdk"
           }
           "ANDROID_HOME=$sdk" | Out-File -FilePath $env:GITHUB_ENV -Append
           "ANDROID_SDK_ROOT=$sdk" | Out-File -FilePath $env:GITHUB_ENV -Append
-          "$sdk\\platform-tools" | Out-File -FilePath $env:GITHUB_PATH -Append
-          "$sdk\\emulator" | Out-File -FilePath $env:GITHUB_PATH -Append
-          "$sdk\\cmdline-tools\\latest\\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+          "$sdk\platform-tools" | Out-File -FilePath $env:GITHUB_PATH -Append
+          "$sdk\emulator" | Out-File -FilePath $env:GITHUB_PATH -Append
+          "$sdk\cmdline-tools\latest\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
       - name: Verify local Android SDK packages
         shell: pwsh
         run: |
-          $sdkmanager = Join-Path $env:ANDROID_HOME 'cmdline-tools\\latest\\bin\\sdkmanager.bat'
+          $sdkmanager = Join-Path $env:ANDROID_HOME 'cmdline-tools\latest\bin\sdkmanager.bat'
           if (Test-Path $sdkmanager) {
             & $sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "ndk;28.0.13004108" "cmake;3.22.1"
             if ($LASTEXITCODE -ne 0) { throw "sdkmanager failed with exit code $LASTEXITCODE" }
@@ -99,13 +99,13 @@ jobs:
           $emulatorProcess = $null
           $serial = $null
           try {
-            $online = & adb devices | Select-String -Pattern '^emulator-\\d+\\s+device$' | Select-Object -First 1
+            $online = & adb devices | Select-String -Pattern '^emulator-\d+\s+device$' | Select-Object -First 1
             if ($online) {
-              $serial = (($online.ToString() -split '\\s+')[0])
+              $serial = (($online.ToString() -split '\s+')[0])
               Write-Host "Using already-running emulator $serial"
             } else {
               $avd = 'Medium_Phone_API_36.0'
-              $emulatorExe = Join-Path $env:ANDROID_HOME 'emulator\\emulator.exe'
+              $emulatorExe = Join-Path $env:ANDROID_HOME 'emulator\emulator.exe'
               if (!(Test-Path $emulatorExe)) { throw "Android emulator executable not found: $emulatorExe" }
               $avdList = & $emulatorExe -list-avds
               if ($avdList -notcontains $avd) { throw "Required Samvad AVD '$avd' is not installed." }
@@ -114,9 +114,9 @@ jobs:
               $deadline = (Get-Date).AddMinutes(4)
               while ((Get-Date) -lt $deadline) {
                 Start-Sleep -Seconds 5
-                $online = & adb devices | Select-String -Pattern '^emulator-\\d+\\s+device$' | Select-Object -First 1
+                $online = & adb devices | Select-String -Pattern '^emulator-\d+\s+device$' | Select-Object -First 1
                 if ($online) {
-                  $serial = (($online.ToString() -split '\\s+')[0])
+                  $serial = (($online.ToString() -split '\s+')[0])
                   break
                 }
               }
@@ -135,7 +135,7 @@ jobs:
             & adb -s $serial shell settings put global window_animation_scale 0
             & adb -s $serial shell settings put global transition_animation_scale 0
             & adb -s $serial shell settings put global animator_duration_scale 0
-            & .\\gradlew.bat connectedDebugAndroidTest -PwhisperAbis=x86_64
+            & .\gradlew.bat connectedDebugAndroidTest -PwhisperAbis=x86_64
             if ($LASTEXITCODE -ne 0) { throw "Instrumentation tests failed with exit code $LASTEXITCODE" }
           }
           finally {
