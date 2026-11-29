@@ -60,6 +60,66 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
+@Composable
+internal fun MeetingAnnotations(
+    marks: List<WorkspaceMeetingMark>,
+    notes: List<WorkspaceHumanNote>,
+    onAddBookmark: () -> Unit,
+    onAddHumanNote: (String) -> Unit,
+    onPlayFrom: (Double) -> Unit
+) {
+    var showNoteDialog by remember { mutableStateOf(false) }
+    var noteText by remember { mutableStateOf("") }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = onAddBookmark) { Text("Bookmark this moment") }
+            TextButton(onClick = { showNoteDialog = true }) { Text("Add note") }
+        }
+        marks.forEach { mark ->
+            TextButton(
+                onClick = { onPlayFrom(mark.startSeconds) },
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+            ) {
+                Text("${clock((mark.startSeconds * 1000).toInt())} · ${mark.label ?: "Bookmark"}")
+            }
+        }
+        notes.forEach { note ->
+            Text(
+                "${note.startSeconds?.let { clock((it * 1000).toInt()) }?.plus(" · ") ?: ""}${note.body}",
+                color = Muted,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+    }
+    if (showNoteDialog) {
+        AlertDialog(
+            onDismissRequest = { showNoteDialog = false },
+            title = { Text("Add a meeting note") },
+            text = {
+                OutlinedTextField(
+                    value = noteText,
+                    onValueChange = { noteText = it },
+                    label = { Text("Your note") },
+                    minLines = 3
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onAddHumanNote(noteText)
+                        noteText = ""
+                        showNoteDialog = false
+                    },
+                    enabled = noteText.isNotBlank()
+                ) { Text("Save note") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showNoteDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+}
+
 /**
  * Everything the History screen needs for the Phase 2 features, bundled so `HistoryContent` keeps one
  * extra parameter instead of twenty. Built from [MeetingViewModel] in one place.
@@ -75,6 +135,10 @@ internal class HistoryTools(
     val onSeekMs: (Int) -> Unit,
     val onSpeedChange: (Float) -> Unit,
     val onPlayFrom: (Double) -> Unit,
+    val meetingMarks: List<WorkspaceMeetingMark>,
+    val humanNotes: List<WorkspaceHumanNote>,
+    val onAddBookmark: () -> Unit,
+    val onAddHumanNote: (String) -> Unit,
     val speakerAliases: Map<String, String>,
     val onRenameSpeaker: (speakerId: String, name: String) -> Unit,
     val onRenameTitle: (String) -> Unit,
