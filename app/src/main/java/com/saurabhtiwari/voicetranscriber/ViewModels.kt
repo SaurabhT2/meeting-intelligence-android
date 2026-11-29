@@ -447,7 +447,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
 
     // ---- shared GPU transcription ----------------------------------------------------------
 
-    fun startSharedGpuTranscription() {
+    fun startSharedGpuTranscription(model: String? = null, initialPrompt: String? = null) {
         val uri = selectedUri ?: return
         if (cloudBusy) return
         val name = selectedName
@@ -469,6 +469,8 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                     fileName = name.ifBlank { file.name },
                     contentType = contentType,
                     language = requestedLanguage,
+                    model = model,
+                    initialPrompt = initialPrompt,
                     onJobCreated = { jobId ->
                         activeCloudJobId = jobId
                         // Link early: the job may finish while the app is closed, and its audio should still play.
