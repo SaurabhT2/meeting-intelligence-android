@@ -894,6 +894,7 @@ private fun OverviewContent(
                 Text("Open recording history")
             }
         }
+        LocationIntelligenceCard()
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             androidx.compose.material3.Icon(Icons.Default.Lock, null, tint = Green, modifier = Modifier.size(15.dp))
             Text("Private by design · Local audio stays on your device until you choose upload.", style = MaterialTheme.typography.labelSmall, color = Muted)
