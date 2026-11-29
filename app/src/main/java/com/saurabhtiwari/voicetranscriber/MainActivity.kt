@@ -1238,14 +1238,23 @@ private fun NotesContent(notes: JSONObject, onSeek: ((Double) -> Unit)?) {
         Text("Executive summary", fontWeight = FontWeight.SemiBold)
         Text(summary, style = MaterialTheme.typography.bodySmall, color = Muted)
     }
-    val groups = listOf(
-        "Key points" to notes.optJSONArray("key_points"),
-        "Decisions" to notes.optJSONArray("decisions"),
-        "Action items" to notes.optJSONArray("action_items"),
-        "Open questions" to notes.optJSONArray("open_questions"),
-        "Risks and blockers" to NoteItems.risks(notes),
-        "Next steps" to notes.optJSONArray("next_steps")
-    )
+    val templateSections = notes.optJSONArray("sections")
+    val groups = if (templateSections != null && templateSections.length() > 0) {
+        (0 until templateSections.length()).mapNotNull { index ->
+            val section = templateSections.optJSONObject(index) ?: return@mapNotNull null
+            val heading = section.optString("heading").ifBlank { section.optString("key") }
+            heading to section.optJSONArray("items")
+        }
+    } else {
+        listOf(
+            "Key points" to notes.optJSONArray("key_points"),
+            "Decisions" to notes.optJSONArray("decisions"),
+            "Action items" to notes.optJSONArray("action_items"),
+            "Open questions" to notes.optJSONArray("open_questions"),
+            "Risks and blockers" to NoteItems.risks(notes),
+            "Next steps" to notes.optJSONArray("next_steps")
+        )
+    }
     groups.forEach { (title, values) ->
         if (values != null && values.length() > 0) {
             Text(title, fontWeight = FontWeight.SemiBold)
