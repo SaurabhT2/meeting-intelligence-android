@@ -558,6 +558,8 @@ private fun OverviewContent(
     onAutoGenerateNotesChange: (Boolean) -> Unit
 ) {
     var showCloudConsent by remember { mutableStateOf(false) }
+    var selectedCloudModel by remember { mutableStateOf("medium") }
+    var customVocabulary by remember { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Good to see you.", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Ink)
@@ -726,7 +728,7 @@ private fun TranscribeContent(
     cloudStatus: String,
     cloudJob: CloudJob?,
     onLocalTranscribe: () -> Unit,
-    onCloudTranscribe: () -> Unit,
+    onCloudTranscribe: (String, String) -> Unit,
     onCancelLocal: () -> Unit,
     onCancelCloud: () -> Unit,
     canTranscribe: Boolean
@@ -883,6 +885,35 @@ private fun TranscribeContent(
                         }
                     }
                 }
+            }
+            if (selectedMode == TranscriptionMode.SHARED_GPU) {
+                var modelMenu by remember { mutableStateOf(false) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Shared GPU model", style = MaterialTheme.typography.labelMedium, color = Muted)
+                        Text(selectedCloudModel, fontWeight = FontWeight.Medium)
+                    }
+                    Box {
+                        OutlinedButton(onClick = { modelMenu = true }) { Text("Change") }
+                        DropdownMenu(expanded = modelMenu, onDismissRequest = { modelMenu = false }) {
+                            listOf("small", "medium", "large-v3-turbo", "large-v3").forEach { model ->
+                                DropdownMenuItem(
+                                    text = { Text(model) },
+                                    onClick = { selectedCloudModel = model; modelMenu = false }
+                                )
+                            }
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = customVocabulary,
+                    onValueChange = { customVocabulary = it.take(2000) },
+                    label = { Text("Custom vocabulary (optional)") },
+                    placeholder = { Text("Names, acronyms, products, technical terms…") },
+                    supportingText = { Text("Up to 2,000 characters. Passed as a transcription prompt to the GPU worker.") },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 2
+                )
             }
             if (selectedMode == TranscriptionMode.LOCAL) {
                 Column(
