@@ -710,7 +710,9 @@ private fun MeetingWorkspaceScreen(
                         onDelete = vm::deleteActionItem
                     )
                 }
-                WorkspaceTab.HISTORY -> HistoryContent(
+                WorkspaceTab.HISTORY -> Column(Modifier.weight(1f)) {
+                    vm.currentMeeting?.let { LocationIntelligenceCard(defaultMeetingId = it.meetingId) }
+                    HistoryContent(
                     modifier = Modifier.weight(1f),
                     recordings = vm.history,
                     filter = vm.historyFilter,
@@ -766,7 +768,8 @@ private fun MeetingWorkspaceScreen(
                         onRemoveItem = vm::deleteItem,
                         onLeave = vm::pausePlayback
                     )
-                )
+                    )
+                }
             }
         }
     }
