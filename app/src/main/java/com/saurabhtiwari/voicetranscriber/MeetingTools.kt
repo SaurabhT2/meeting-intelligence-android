@@ -219,6 +219,7 @@ internal class HistoryTools(
     val notesTemplates: List<WorkspaceNotesTemplate>,
     val selectedNotesTemplateId: String,
     val onSelectNotesTemplate: (String) -> Unit,
+    val onCreateNotesTemplate: (String, String, List<String>) -> Unit,
     val meetingFolders: List<WorkspaceFolder>,
     val availableTags: List<WorkspaceTag>,
     val meetingFolderId: String?,
