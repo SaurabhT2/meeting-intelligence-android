@@ -183,12 +183,20 @@ internal fun LocationIntelligenceCard(
     }
 
     WorkspaceCard {
-        PanelHeading(
-            icon = androidx.compose.material.icons.Icons.Default.Lock,
-            title = "Contextual location",
-            subtitle = "Meeting places, snapshots and travel context.",
-            tag = "PHASE 6"
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text("📍", style = androidx.compose.material3.MaterialTheme.typography.headlineSmall)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Contextual location", fontWeight = FontWeight.Bold)
+                Text(
+                    "Meeting places, snapshots and travel context · PHASE 6",
+                    color = Muted,
+                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall
+                )
+            }
+        }
         Text(
             "Location is off by default. Captures are one-shot foreground actions; no background tracking or continuous location collection.",
             color = Muted,
