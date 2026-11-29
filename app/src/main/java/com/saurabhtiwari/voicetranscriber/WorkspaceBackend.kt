@@ -582,6 +582,30 @@ class WorkspaceBackend(context: Context) {
             }
         }
 
+    suspend fun listSavedAssistantAnswers(): JSONArray = withContext(Dispatchers.IO) {
+        authed { token ->
+            val text = requestText(
+                "GET",
+                WorkspaceConfig.API_BASE_URL.trimEnd('/') + "/api/v1/assistant/answers",
+                publicHeaders,
+                token
+            )
+            if (text.isBlank()) JSONArray() else JSONArray(text)
+        }
+    }
+
+    suspend fun deleteSavedAssistantAnswer(answerId: String) = withContext(Dispatchers.IO) {
+        authed { token ->
+            requestText(
+                "DELETE",
+                WorkspaceConfig.API_BASE_URL.trimEnd('/') +
+                    "/api/v1/assistant/answers/${URLEncoder.encode(answerId, "UTF-8")}",
+                publicHeaders,
+                token
+            )
+        }
+    }
+
     suspend fun getMeetingAudioDownload(meetingId: String): JSONObject = authed { token ->
         requestJson(
             "GET",
