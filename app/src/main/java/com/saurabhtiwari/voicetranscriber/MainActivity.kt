@@ -502,6 +502,8 @@ private fun MeetingWorkspaceScreen(
                         selectedNotesTemplateId = vm.selectedNotesTemplateId,
                         onSelectNotesTemplate = vm::selectNotesTemplate,
                         onCreateNotesTemplate = vm::createNotesTemplate,
+                        meetingAudioDownloadUrl = vm.meetingAudioDownloadUrl,
+                        onPrepareAudioDownload = vm::prepareMeetingAudioDownload,
                         meetingFolders = vm.meetingFolders,
                         availableTags = vm.availableTags,
                         meetingFolderId = vm.meetingFolderId,
@@ -1224,6 +1226,27 @@ private fun HistoryContent(
                     if (notesStatus.isNotBlank()) {
                         Text(notesStatus, color = Muted, style = MaterialTheme.typography.bodySmall)
                         if (notesBusy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Blue)
+                    }
+                    if (currentMeeting != null) {
+                        OutlinedButton(
+                            onClick = tools.onPrepareAudioDownload,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Prepare original audio download")
+                        }
+                        tools.meetingAudioDownloadUrl?.let { downloadUrl ->
+                            val context = LocalContext.current
+                            TextButton(
+                                onClick = {
+                                    context.startActivity(
+                                        Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl))
+                                    )
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Open secure audio link (expires in 15 minutes)")
+                            }
+                        }
                     }
                     meetingNotes?.let { notes ->
                         NotesContent(notes, if (tools.player.loaded) tools.onPlayFrom else null)
