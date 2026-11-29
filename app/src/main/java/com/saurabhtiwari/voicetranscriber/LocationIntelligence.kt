@@ -40,21 +40,24 @@ class OneShotMeetingLocationCapture(private val context: Context) {
         val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
         if (!coarse) return null
-        val precision = if (exactRequested && fine) LocationPrecision.EXACT else LocationPrecision.APPROXIMATE
         val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-        val provider = try {
-            if (precision == LocationPrecision.EXACT && manager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-                LocationManager.GPS_PROVIDER
-            } else if (manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
-                LocationManager.NETWORK_PROVIDER
-            } else if (manager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-                LocationManager.GPS_PROVIDER
-            } else {
-                return null
+        val providerAndPrecision = try {
+            val gpsEnabled = manager.isProviderEnabled(LocationManager.GPS_PROVIDER)
+            val networkEnabled = manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+            when {
+                exactRequested && fine && gpsEnabled ->
+                    LocationManager.GPS_PROVIDER to LocationPrecision.EXACT
+                networkEnabled ->
+                    LocationManager.NETWORK_PROVIDER to LocationPrecision.APPROXIMATE
+                gpsEnabled ->
+                    LocationManager.GPS_PROVIDER to LocationPrecision.APPROXIMATE
+                else -> return null
             }
         } catch (_: SecurityException) {
             return null
         }
+        val provider = providerAndPrecision.first
+        val precision = providerAndPrecision.second
 
         val result = try {
             withTimeoutOrNull(15_000L) {
