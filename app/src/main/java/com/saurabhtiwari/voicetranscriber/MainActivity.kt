@@ -448,6 +448,18 @@ private fun MeetingWorkspaceScreen(
                         canTranscribe = vm.selectedUri != null && !recording.active
                     )
                 }
+                WorkspaceTab.ACTIONS -> Column(Modifier.weight(1f)) {
+                    ActionsContent(
+                        actions = vm.actionItems,
+                        meetings = vm.history,
+                        loading = vm.actionsLoading,
+                        error = vm.actionsError,
+                        onRefresh = vm::refreshActions,
+                        onCreate = vm::createActionItem,
+                        onStatusChange = vm::updateActionStatus,
+                        onDelete = vm::deleteActionItem
+                    )
+                }
                 WorkspaceTab.HISTORY -> HistoryContent(
                     modifier = Modifier.weight(1f),
                     recordings = vm.history,
@@ -1207,7 +1219,7 @@ private fun StatCard(label: String, value: String, icon: androidx.compose.ui.gra
 }
 
 @Composable
-private fun WorkspaceCard(content: @Composable ColumnScope.() -> Unit) {
+internal fun WorkspaceCard(content: @Composable ColumnScope.() -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(13.dp),
