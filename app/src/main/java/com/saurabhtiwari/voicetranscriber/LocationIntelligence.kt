@@ -20,6 +20,30 @@ import kotlin.coroutines.resume
 enum class LocationBoundary { START, END }
 enum class LocationPrecision { APPROXIMATE, EXACT }
 
+internal data class LocationProviderChoice(
+    val provider: String,
+    val precision: LocationPrecision
+)
+
+internal fun chooseLocationProvider(
+    coarsePermissionGranted: Boolean,
+    finePermissionGranted: Boolean,
+    exactRequested: Boolean,
+    gpsEnabled: Boolean,
+    networkEnabled: Boolean
+): LocationProviderChoice? {
+    if (!coarsePermissionGranted) return null
+    return when {
+        exactRequested && finePermissionGranted && gpsEnabled ->
+            LocationProviderChoice(LocationManager.GPS_PROVIDER, LocationPrecision.EXACT)
+        networkEnabled ->
+            LocationProviderChoice(LocationManager.NETWORK_PROVIDER, LocationPrecision.APPROXIMATE)
+        gpsEnabled ->
+            LocationProviderChoice(LocationManager.GPS_PROVIDER, LocationPrecision.APPROXIMATE)
+        else -> null
+    }
+}
+
 data class MeetingLocationSnapshot(
     val idempotencyKey: String,
     val meetingId: String,
@@ -32,6 +56,31 @@ data class MeetingLocationSnapshot(
     val source: String
 )
 
+internal fun buildMeetingLocationSnapshot(
+    meetingId: String,
+    boundary: LocationBoundary,
+    latitude: Double?,
+    longitude: Double?,
+    precision: LocationPrecision?,
+    venueLabel: String?,
+    capturedAt: Instant,
+    idempotencyKey: String
+): MeetingLocationSnapshot {
+    val hasLocation = latitude != null && longitude != null
+    val exact = hasLocation && precision == LocationPrecision.EXACT
+    return MeetingLocationSnapshot(
+        idempotencyKey = idempotencyKey,
+        meetingId = meetingId,
+        boundary = boundary,
+        precision = if (exact) LocationPrecision.EXACT else LocationPrecision.APPROXIMATE,
+        latitude = latitude?.let { if (exact) it else kotlin.math.round(it * 1000.0) / 1000.0 },
+        longitude = longitude?.let { if (exact) it else kotlin.math.round(it * 1000.0) / 1000.0 },
+        venueLabel = venueLabel?.trim()?.takeIf { it.isNotEmpty() },
+        capturedAt = capturedAt.toString(),
+        source = if (hasLocation) "device_location" else "manual"
+    )
+}
+
 /** Foreground-only, one-shot location capture. It never starts a service or background request. */
 class OneShotMeetingLocationCapture(private val context: Context) {
     suspend fun capture(exactRequested: Boolean): Pair<Location, LocationPrecision>? {
@@ -41,23 +90,19 @@ class OneShotMeetingLocationCapture(private val context: Context) {
             PackageManager.PERMISSION_GRANTED
         if (!coarse) return null
         val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-        val providerAndPrecision = try {
-            val gpsEnabled = manager.isProviderEnabled(LocationManager.GPS_PROVIDER)
-            val networkEnabled = manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
-            when {
-                exactRequested && fine && gpsEnabled ->
-                    LocationManager.GPS_PROVIDER to LocationPrecision.EXACT
-                networkEnabled ->
-                    LocationManager.NETWORK_PROVIDER to LocationPrecision.APPROXIMATE
-                gpsEnabled ->
-                    LocationManager.GPS_PROVIDER to LocationPrecision.APPROXIMATE
-                else -> return null
-            }
+        val providerChoice = try {
+            chooseLocationProvider(
+                coarsePermissionGranted = coarse,
+                finePermissionGranted = fine,
+                exactRequested = exactRequested,
+                gpsEnabled = manager.isProviderEnabled(LocationManager.GPS_PROVIDER),
+                networkEnabled = manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+            )
         } catch (_: SecurityException) {
             return null
-        }
-        val provider = providerAndPrecision.first
-        val precision = providerAndPrecision.second
+        } ?: return null
+        val provider = providerChoice.provider
+        val precision = providerChoice.precision
 
         val result = try {
             withTimeoutOrNull(15_000L) {
@@ -110,21 +155,15 @@ class OneShotMeetingLocationCapture(private val context: Context) {
         precision: LocationPrecision?,
         venueLabel: String?
     ): MeetingLocationSnapshot {
-        val exact = location != null && precision == LocationPrecision.EXACT
-        return MeetingLocationSnapshot(
-            idempotencyKey = UUID.randomUUID().toString(),
+        return buildMeetingLocationSnapshot(
             meetingId = meetingId,
             boundary = boundary,
-            precision = if (exact) LocationPrecision.EXACT else LocationPrecision.APPROXIMATE,
-            latitude = location?.latitude?.let {
-                if (exact) it else kotlin.math.round(it * 1000.0) / 1000.0
-            },
-            longitude = location?.longitude?.let {
-                if (exact) it else kotlin.math.round(it * 1000.0) / 1000.0
-            },
-            venueLabel = venueLabel?.trim()?.takeIf { it.isNotEmpty() },
-            capturedAt = Instant.now().toString(),
-            source = if (location == null) "manual" else "device_location"
+            latitude = location?.latitude,
+            longitude = location?.longitude,
+            precision = precision,
+            venueLabel = venueLabel,
+            capturedAt = Instant.now(),
+            idempotencyKey = UUID.randomUUID().toString()
         )
     }
 }
