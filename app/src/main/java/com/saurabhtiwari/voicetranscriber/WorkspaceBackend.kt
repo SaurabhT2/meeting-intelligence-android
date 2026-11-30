@@ -988,6 +988,114 @@ class WorkspaceBackend(context: Context) {
         return (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.toWorkspaceActionItem() }
     }
 
+    // ---- Phase 5: My Actions, approvals, audit/rollback, notifications, push -----------------
+
+    /** P5-11: unified commitments + workflow actions + pending approvals. */
+    suspend fun loadMyActions(): MyActionsSnapshot = authed { token ->
+        requestJson("GET", WorkspaceConfig.API_BASE_URL + "/api/v1/workflows/my-actions", bearerToken = token)
+            .toMyActionsSnapshot()
+    }
+
+    /** P5-17/P5-22: records the user's explicit decision; the API enforces ownership and state. */
+    suspend fun decideWorkflowApproval(approvalId: String, approve: Boolean, reason: String?) = authed { token ->
+        val body = JSONObject().put("decision", if (approve) "approved" else "rejected")
+        reason?.trim()?.takeIf { it.isNotEmpty() }?.let { body.put("reason", it) }
+        requestJson(
+            "POST",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/workflows/approvals/$approvalId/decision",
+            bearerToken = token,
+            body = body
+        )
+    }
+
+    suspend fun loadWorkflowAudit(actionId: String): List<WorkflowAuditEvent> = authed { token ->
+        val url = Uri.parse(WorkspaceConfig.API_BASE_URL + "/api/v1/workflows/audit").buildUpon()
+            .appendQueryParameter("action_id", actionId).build().toString()
+        JSONArray(requestText("GET", url, bearerToken = token).ifBlank { "[]" }).toAuditEvents()
+    }
+
+    suspend fun loadWorkflowAttempts(actionId: String): List<WorkflowAttempt> = authed { token ->
+        val response = requestText(
+            "GET",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/workflows/actions/$actionId/attempts",
+            bearerToken = token
+        )
+        JSONArray(response.ifBlank { "[]" }).toAttempts()
+    }
+
+    /** P5-22: proposes a compensating action. It still needs explicit approval before it runs. */
+    suspend fun proposeWorkflowRollback(actionId: String, reason: String, idempotencyKey: String) = authed { token ->
+        requestJson(
+            "POST",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/workflows/actions/$actionId/rollback",
+            bearerToken = token,
+            body = JSONObject()
+                .put("reason", reason.trim())
+                .put("payload", JSONObject())
+                .put("idempotency_key", idempotencyKey)
+        )
+    }
+
+    suspend fun loadNotifications(status: String = "unread"): List<AppNotification> = authed { token ->
+        val url = Uri.parse(WorkspaceConfig.API_BASE_URL + "/api/v1/notifications").buildUpon()
+            .appendQueryParameter("status", status).build().toString()
+        JSONArray(requestText("GET", url, bearerToken = token).ifBlank { "[]" }).toNotifications()
+    }
+
+    suspend fun setNotificationStatus(notificationId: String, status: String) = authed { token ->
+        require(status == "read" || status == "dismissed")
+        requestJson(
+            "PATCH",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/notifications/$notificationId",
+            bearerToken = token,
+            body = JSONObject().put("status", status)
+        )
+    }
+
+    suspend fun loadNotificationPrefs(): NotificationPrefs = authed { token ->
+        requestJson(
+            "GET",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/notifications/preferences",
+            bearerToken = token
+        ).toNotificationPrefs()
+    }
+
+    suspend fun saveNotificationPrefs(prefs: NotificationPrefs): NotificationPrefs = authed { token ->
+        requestJson(
+            "PUT",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/notifications/preferences",
+            bearerToken = token,
+            body = prefs.toRequestBody()
+        ).toNotificationPrefs()
+    }
+
+    /** P5-12: registers this device's FCM token. Returns the subscription id used to unregister. */
+    suspend fun registerPushSubscription(fcmToken: String, deviceLabel: String): String = authed { token ->
+        requestJson(
+            "POST",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/notifications/push-subscriptions",
+            bearerToken = token,
+            body = JSONObject()
+                .put("platform", "android")
+                .put("endpoint", Phase5Rules.pushEndpoint(fcmToken))
+                .put("device_label", deviceLabel.take(120))
+        ).getString("id")
+    }
+
+    suspend fun deletePushSubscription(subscriptionId: String) {
+        try {
+            authed { token ->
+                requestText(
+                    "DELETE",
+                    WorkspaceConfig.API_BASE_URL + "/api/v1/notifications/push-subscriptions/$subscriptionId",
+                    bearerToken = token
+                )
+            }
+        } catch (error: HttpException) {
+            if (error.code != 404) throw error // already removed server-side
+        }
+    }
+
     /** Loads the owner-scoped daily/weekly Executive Memory briefing. */
     suspend fun loadExecutiveMemoryBriefing(period: String = "week"): ExecutiveMemoryBriefing {
         val url = Uri.parse(WorkspaceConfig.API_BASE_URL + "/api/v1/memory/briefing")

@@ -1,0 +1,359 @@
+package com.saurabhtiwari.voicetranscriber
+
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import java.time.Instant
+
+/** Actions tab: personal tasks (existing) and the Phase 5 workflow panel behind a simple switch. */
+@Composable
+internal fun ActionsTabContent(vm: MeetingViewModel) {
+    var showWorkflow by remember { mutableStateOf(false) }
+    val pending = vm.workflowSnapshot?.pendingApprovals?.size ?: 0
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(selected = !showWorkflow, onClick = { showWorkflow = false }, label = { Text("Tasks") })
+            FilterChip(
+                selected = showWorkflow,
+                onClick = { showWorkflow = true },
+                label = { Text(if (pending > 0) "Workflow ($pending)" else "Workflow") }
+            )
+        }
+        if (showWorkflow) {
+            WorkflowContent(vm)
+        } else {
+            ActionsContent(
+                actions = vm.actionItems,
+                meetings = vm.history,
+                loading = vm.actionsLoading,
+                error = vm.actionsError,
+                onRefresh = vm::refreshActions,
+                onCreate = vm::createActionItem,
+                onStatusChange = vm::updateActionStatus,
+                onDelete = vm::deleteActionItem
+            )
+        }
+    }
+}
+
+@Composable
+private fun WorkflowContent(vm: MeetingViewModel) {
+    val snapshot = vm.workflowSnapshot
+    var rejecting by remember { mutableStateOf<WorkflowApprovalRow?>(null) }
+    var rollingBack by remember { mutableStateOf<WorkflowActionRow?>(null) }
+
+    LazyColumn(
+        Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Approvals and workflow", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                TextButton(onClick = vm::refreshWorkflow, enabled = !vm.workflowLoading) {
+                    Text(if (vm.workflowLoading) "Loading…" else "Refresh")
+                }
+            }
+        }
+        if (vm.workflowError.isNotBlank()) {
+            item { Text(vm.workflowError, color = MaterialTheme.colorScheme.error) }
+        }
+        if (vm.workflowNotice.isNotBlank()) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(vm.workflowNotice, modifier = Modifier.weight(1f))
+                    TextButton(onClick = vm::clearWorkflowNotice) { Text("OK") }
+                }
+            }
+        }
+        snapshot?.let { data ->
+            item { SummaryCard(data.summary) }
+
+            if (data.pendingApprovals.isNotEmpty()) {
+                item { Text("Needs your approval", style = MaterialTheme.typography.titleSmall) }
+                items(data.pendingApprovals, key = { it.id }) { approval ->
+                    ApprovalCard(
+                        approval = approval,
+                        onApprove = { vm.decideApproval(approval, true, null) },
+                        onReject = { rejecting = approval }
+                    )
+                }
+            }
+
+            item { Text("Workflow actions", style = MaterialTheme.typography.titleSmall) }
+            if (data.workflowActions.isEmpty()) {
+                item { Text("No workflow actions yet.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+            items(data.workflowActions, key = { it.id }) { action ->
+                ActionCard(
+                    action = action,
+                    onHistory = { vm.openWorkflowHistory(action) },
+                    onRollback = { rollingBack = action }
+                )
+            }
+        }
+        if (snapshot == null && !vm.workflowLoading && vm.workflowError.isBlank()) {
+            item { Text("Nothing to show yet.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+
+        if (vm.notifications.isNotEmpty()) {
+            item { Text("Reminders", style = MaterialTheme.typography.titleSmall) }
+            items(vm.notifications, key = { it.id }) { notification ->
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(notification.title, style = MaterialTheme.typography.titleSmall)
+                        if (notification.body.isNotBlank()) Text(notification.body)
+                        TextButton(onClick = { vm.dismissNotification(notification) }) { Text("Dismiss") }
+                    }
+                }
+            }
+        }
+
+        item { ReminderSettingsCard(vm) }
+        item { Row(Modifier.padding(bottom = 24.dp)) {} }
+    }
+
+    rejecting?.let { approval ->
+        ReasonDialog(
+            title = "Reject this action?",
+            hint = "Reason (optional)",
+            confirmLabel = "Reject",
+            minLength = 0,
+            onDismiss = { rejecting = null },
+            onConfirm = { reason ->
+                vm.decideApproval(approval, false, reason)
+                rejecting = null
+            }
+        )
+    }
+    rollingBack?.let { action ->
+        ReasonDialog(
+            title = "Propose rollback?",
+            hint = "Why should this be undone? (required)",
+            confirmLabel = "Propose",
+            minLength = Phase5Rules.MIN_REASON_LENGTH,
+            onDismiss = { rollingBack = null },
+            onConfirm = { reason ->
+                vm.proposeRollback(action, reason)
+                rollingBack = null
+            }
+        )
+    }
+    vm.workflowHistory?.let { history ->
+        HistoryDialog(
+            history = history,
+            onClose = vm::closeWorkflowHistory,
+            onRollback = {
+                vm.closeWorkflowHistory()
+                rollingBack = history.action
+            }
+        )
+    }
+}
+
+@Composable
+private fun SummaryCard(summary: MyActionsSummary) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("${summary.openCommitments} open commitments", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "Overdue ${summary.overdue} · Today ${summary.dueToday} · This week ${summary.dueSoon} · " +
+                    "Later ${summary.dueLater} · No date ${summary.unscheduled}",
+                style = MaterialTheme.typography.bodySmall
+            )
+            Text("${summary.pendingApprovals} awaiting approval", style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
+private fun ApprovalCard(approval: WorkflowApprovalRow, onApprove: () -> Unit, onReject: () -> Unit) {
+    val canDecide = Phase5Rules.canDecide(approval, Instant.now().toString())
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(approval.action?.summary ?: "Action pending approval", style = MaterialTheme.typography.titleSmall)
+            approval.action?.let {
+                Text("Destination: ${it.destination.replace('_', ' ')}", style = MaterialTheme.typography.bodySmall)
+            }
+            approval.expiresAt?.let { Text("Expires $it", style = MaterialTheme.typography.bodySmall) }
+            if (canDecide) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onApprove) { Text("Approve") }
+                    OutlinedButton(onClick = onReject) { Text("Reject") }
+                }
+            } else {
+                Text("This approval has expired.", color = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActionCard(action: WorkflowActionRow, onHistory: () -> Unit, onRollback: () -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(action.summary, style = MaterialTheme.typography.titleSmall)
+            Text(Phase5Rules.statusLabel(action.status), style = MaterialTheme.typography.bodySmall)
+            if (action.status == "failed") {
+                val detail = action.failureMessage ?: action.failureCode
+                if (detail != null) Text(detail, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = onHistory) { Text("History") }
+                if (Phase5Rules.canProposeRollback(action)) {
+                    TextButton(onClick = onRollback) { Text("Roll back") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReasonDialog(
+    title: String,
+    hint: String,
+    confirmLabel: String,
+    minLength: Int,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    var reason by remember { mutableStateOf("") }
+    val valid = reason.trim().length >= minLength && reason.trim().length <= Phase5Rules.MAX_REASON_LENGTH
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                value = reason,
+                onValueChange = { reason = it.take(Phase5Rules.MAX_REASON_LENGTH) },
+                label = { Text(hint) },
+                modifier = Modifier.fillMaxWidth()
+            )
+        },
+        confirmButton = { TextButton(onClick = { onConfirm(reason) }, enabled = valid) { Text(confirmLabel) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+private fun HistoryDialog(history: WorkflowHistory, onClose: () -> Unit, onRollback: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(history.action.summary) },
+        text = {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                item { Text("Attempts", style = MaterialTheme.typography.titleSmall) }
+                if (history.attempts.isEmpty()) item { Text("No execution attempts.") }
+                items(history.attempts) { attempt ->
+                    Text(
+                        "#${attempt.attemptNumber} ${attempt.status.replace('_', ' ')}" +
+                            (attempt.errorCode?.let { " · $it" } ?: ""),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                item { Text("Audit trail", style = MaterialTheme.typography.titleSmall) }
+                if (history.events.isEmpty()) item { Text("No audit events.") }
+                items(history.events) { event ->
+                    Text(
+                        "${event.createdAt.take(16).replace('T', ' ')} · ${event.eventType} (${event.actorType})" +
+                            (event.detail?.let { " — $it" } ?: ""),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            if (Phase5Rules.canProposeRollback(history.action)) {
+                TextButton(onClick = onRollback) { Text("Roll back…") }
+            } else {
+                TextButton(onClick = onClose) { Text("Close") }
+            }
+        },
+        dismissButton = {
+            if (Phase5Rules.canProposeRollback(history.action)) TextButton(onClick = onClose) { Text("Close") }
+        }
+    )
+}
+
+@Composable
+private fun ReminderSettingsCard(vm: MeetingViewModel) {
+    val prefs = vm.notificationPrefs ?: return
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) vm.setPushEnabled(true)
+    }
+    val context = LocalContext.current
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Reminders", style = MaterialTheme.typography.titleSmall)
+            Text("Timezone: ${prefs.timezone}", style = MaterialTheme.typography.bodySmall)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Push reminders on this device")
+                    if (!vm.pushAvailable) {
+                        Text(
+                            "Not available in this build (push is not configured).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Switch(
+                    checked = prefs.pushEnabled,
+                    enabled = vm.pushAvailable || prefs.pushEnabled,
+                    onCheckedChange = { enable ->
+                        if (!enable) {
+                            vm.setPushEnabled(false)
+                        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                            androidx.core.content.ContextCompat.checkSelfPermission(
+                                context, Manifest.permission.POST_NOTIFICATIONS
+                            ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                        ) {
+                            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            vm.setPushEnabled(true)
+                        }
+                    }
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(listOf(1, 0) to "Day before + due day", listOf(3, 1, 0) to "3 days, 1 day, due day").forEach { (days, label) ->
+                    FilterChip(
+                        selected = prefs.reminderLeadDays.sorted() == days.sorted(),
+                        onClick = { vm.setReminderLeadDays(days) },
+                        label = { Text(label) }
+                    )
+                }
+            }
+        }
+    }
+}

@@ -154,6 +154,22 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
     var actionsError by mutableStateOf("")
         private set
 
+    var workflowSnapshot by mutableStateOf<MyActionsSnapshot?>(null)
+        private set
+    var workflowLoading by mutableStateOf(false)
+        private set
+    var workflowError by mutableStateOf("")
+        private set
+    var workflowNotice by mutableStateOf("")
+        private set
+    var workflowHistory by mutableStateOf<WorkflowHistory?>(null)
+        private set
+    var notifications by mutableStateOf(emptyList<AppNotification>())
+        private set
+    var notificationPrefs by mutableStateOf<NotificationPrefs?>(null)
+        private set
+    val pushAvailable: Boolean get() = PushRegistrar.isAvailable(appContext)
+
     var executiveMemoryBriefing by mutableStateOf<ExecutiveMemoryBriefing?>(null)
         private set
     var memoryLoading by mutableStateOf(false)
@@ -367,6 +383,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         loadMeetingIntelligencePreferences()
         refreshHistory()
         refreshActions()
+        refreshWorkflow()
         triggerSync()
     }
 
@@ -1393,6 +1410,121 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
             } catch (error: Exception) {
                 actionsError = describe(error, "Unable to delete this action.")
             }
+        }
+    }
+
+    // ---- Phase 5: workflow approvals, audit/rollback, notifications, push ---------------------
+
+    private inline fun workflowCall(fallback: String, crossinline block: suspend () -> Unit) {
+        viewModelScope.launch {
+            workflowError = ""
+            try {
+                block()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                workflowError = describe(error, fallback)
+            }
+        }
+    }
+
+    fun refreshWorkflow() {
+        viewModelScope.launch {
+            workflowLoading = true
+            workflowError = ""
+            try {
+                workflowSnapshot = backend.loadMyActions()
+                notifications = backend.loadNotifications("unread")
+                val prefs = backend.loadNotificationPrefs()
+                notificationPrefs = prefs
+                // Keep the server-side subscription current (token rotation, reinstall).
+                if (prefs.pushEnabled && PushRegistrar.isAvailable(appContext)) {
+                    runCatching { PushRegistrar.enable(appContext, backend) }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                workflowError = describe(error, "Unable to load workflow actions.")
+            } finally {
+                workflowLoading = false
+            }
+        }
+    }
+
+    fun decideApproval(approval: WorkflowApprovalRow, approve: Boolean, reason: String?) =
+        workflowCall("Unable to record your decision.") {
+            backend.decideWorkflowApproval(approval.id, approve, reason)
+            workflowNotice = if (approve) "Approved. The action is queued." else "Rejected. Nothing will run."
+            workflowSnapshot = backend.loadMyActions()
+        }
+
+    fun openWorkflowHistory(action: WorkflowActionRow) = workflowCall("Unable to load history.") {
+        val events = backend.loadWorkflowAudit(action.id)
+        val attempts = backend.loadWorkflowAttempts(action.id)
+        workflowHistory = WorkflowHistory(action, events, attempts)
+    }
+
+    fun closeWorkflowHistory() {
+        workflowHistory = null
+    }
+
+    fun proposeRollback(action: WorkflowActionRow, reason: String) {
+        if (!Phase5Rules.canProposeRollback(action) || !Phase5Rules.validRollbackReason(reason)) return
+        workflowCall("Unable to propose a rollback.") {
+            // One key per user confirmation: a retry of the same tap cannot create a second proposal.
+            val key = Phase5Rules.rollbackIdempotencyKey(action.id, rollbackNonce(action.id))
+            backend.proposeWorkflowRollback(action.id, reason, key)
+            rollbackNonces.remove(action.id)
+            workflowNotice = "Rollback proposed. It runs only after you approve it."
+            workflowHistory = null
+            workflowSnapshot = backend.loadMyActions()
+        }
+    }
+
+    private val rollbackNonces = mutableMapOf<String, String>()
+
+    /** Same nonce until the proposal succeeds, so a retried tap reuses the same idempotency key. */
+    private fun rollbackNonce(actionId: String): String =
+        rollbackNonces.getOrPut(actionId) { java.util.UUID.randomUUID().toString().take(12) }
+
+    fun dismissNotification(notification: AppNotification) =
+        workflowCall("Unable to dismiss this notification.") {
+            backend.setNotificationStatus(notification.id, "dismissed")
+            notifications = notifications.filterNot { it.id == notification.id }
+        }
+
+    fun clearWorkflowNotice() {
+        workflowNotice = ""
+    }
+
+    fun setReminderLeadDays(days: List<Int>) {
+        val current = notificationPrefs ?: return
+        if (days.isEmpty()) return
+        workflowCall("Unable to save reminder settings.") {
+            notificationPrefs = backend.saveNotificationPrefs(current.copy(reminderLeadDays = days))
+        }
+    }
+
+    /** Enables or disables FCM push. The caller has already obtained the notification permission. */
+    fun setPushEnabled(enabled: Boolean) {
+        val current = notificationPrefs ?: return
+        if (enabled && !PushRegistrar.isAvailable(appContext)) {
+            workflowError = "Push notifications are not configured in this build."
+            return
+        }
+        workflowCall("Unable to change push notifications.") {
+            if (enabled) {
+                PushRegistrar.enable(appContext, backend)
+            } else {
+                PushRegistrar.disable(appContext, backend)
+            }
+            notificationPrefs = backend.saveNotificationPrefs(
+                current.copy(
+                    pushEnabled = enabled,
+                    timezone = java.time.ZoneId.systemDefault().id
+                )
+            )
+            workflowNotice = if (enabled) "Push reminders are on for this device." else "Push reminders are off."
         }
     }
 

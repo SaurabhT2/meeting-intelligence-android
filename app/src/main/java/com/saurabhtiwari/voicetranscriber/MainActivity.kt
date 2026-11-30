@@ -715,16 +715,7 @@ private fun MeetingWorkspaceScreen(
                     )
                 }
                 WorkspaceTab.ACTIONS -> Column(Modifier.weight(1f)) {
-                    ActionsContent(
-                        actions = vm.actionItems,
-                        meetings = vm.history,
-                        loading = vm.actionsLoading,
-                        error = vm.actionsError,
-                        onRefresh = vm::refreshActions,
-                        onCreate = vm::createActionItem,
-                        onStatusChange = vm::updateActionStatus,
-                        onDelete = vm::deleteActionItem
-                    )
+                    ActionsTabContent(vm)
                 }
                 WorkspaceTab.HISTORY -> Column(Modifier.weight(1f)) {
                     HistoryContent(
