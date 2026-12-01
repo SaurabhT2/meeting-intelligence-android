@@ -51,7 +51,6 @@ data class LiveTextChunk(
     val failed: Boolean
 )
 
-/** Matches the database's 500-character limit on meeting titles. */
 private fun JSONObject.toWorkspaceFeatureFlags() = WorkspaceFeatureFlags(
     liveTranscription = optBoolean("live_transcription", false),
     sharedGpuTranscription = optBoolean("shared_gpu_transcription", false),
@@ -60,6 +59,7 @@ private fun JSONObject.toWorkspaceFeatureFlags() = WorkspaceFeatureFlags(
     cloudInference = optBoolean("cloud_inference", false)
 )
 
+/** Matches the database's 500-character limit on meeting titles. */
 private const val MAX_TITLE_LENGTH = 500
 
 /** Asks PostgREST to return the affected rows, so "nothing changed" (blocked by RLS) is detectable. */
@@ -177,14 +177,6 @@ class PkceVerifierStore(context: Context) {
     }
 }
 
-/**
- * Uses the same Supabase Auth project and versioned FastAPI contract as the web client.
- *
- * Authentication is handled centrally: every authenticated call goes through [authed], which
- * refreshes an expiring token first, and on a 401 refreshes once and retries once. The saved
- * session is only discarded when the auth server explicitly rejects the refresh token, never
- * because the device happens to be offline.
- */
 data class WorkspaceFeatureFlags(
     val liveTranscription: Boolean,
     val sharedGpuTranscription: Boolean,
@@ -193,6 +185,14 @@ data class WorkspaceFeatureFlags(
     val cloudInference: Boolean
 )
 
+/**
+ * Uses the same Supabase Auth project and versioned FastAPI contract as the web client.
+ *
+ * Authentication is handled centrally: every authenticated call goes through [authed], which
+ * refreshes an expiring token first, and on a 401 refreshes once and retries once. The saved
+ * session is only discarded when the auth server explicitly rejects the refresh token, never
+ * because the device happens to be offline.
+ */
 class WorkspaceBackend(context: Context) {
     private val appContext = context.applicationContext
     private val sessionStore = SecureSessionStore(appContext)
