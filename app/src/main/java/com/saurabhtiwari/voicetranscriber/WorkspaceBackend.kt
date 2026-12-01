@@ -51,6 +51,14 @@ data class LiveTextChunk(
     val failed: Boolean
 )
 
+private fun JSONObject.toWorkspaceFeatureFlags() = WorkspaceFeatureFlags(
+    liveTranscription = optBoolean("live_transcription", false),
+    sharedGpuTranscription = optBoolean("shared_gpu_transcription", false),
+    meetingNotes = optBoolean("meeting_notes", false),
+    meetingAssistant = optBoolean("meeting_assistant", false),
+    cloudInference = optBoolean("cloud_inference", false)
+)
+
 /** Matches the database's 500-character limit on meeting titles. */
 private const val MAX_TITLE_LENGTH = 500
 
@@ -168,6 +176,14 @@ class PkceVerifierStore(context: Context) {
         const val MAX_AGE_MS = 60L * 60L * 1000L
     }
 }
+
+data class WorkspaceFeatureFlags(
+    val liveTranscription: Boolean,
+    val sharedGpuTranscription: Boolean,
+    val meetingNotes: Boolean,
+    val meetingAssistant: Boolean,
+    val cloudInference: Boolean
+)
 
 /**
  * Uses the same Supabase Auth project and versioned FastAPI contract as the web client.
@@ -288,6 +304,10 @@ class WorkspaceBackend(context: Context) {
     /** Runs an authenticated request; see [SessionManager.authed]. */
     private suspend fun <T> authed(block: suspend (accessToken: String) -> T): T = sessions.authed(block)
 
+    suspend fun loadFeatureFlags(): WorkspaceFeatureFlags = authed { token ->
+        requestJson("GET", WorkspaceConfig.API_BASE_URL + "/api/v1/features", bearerToken = token).toWorkspaceFeatureFlags()
+    }
+
     suspend fun loadRecordings(): List<RecordingItem> {
         val userId = sessions.active()?.userId ?: throw SessionExpiredException()
         val jobsUrl = Uri.parse(WorkspaceConfig.SUPABASE_URL + "/rest/v1/transcription_jobs")
@@ -381,6 +401,7 @@ class WorkspaceBackend(context: Context) {
             .put("model", model ?: JSONObject.NULL)
             .put("initial_prompt", initialPrompt?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
         val uploadSession = authed { token ->
+            requireFeatureEnabled(token, "shared_gpu_transcription")
             requestJson("POST", WorkspaceConfig.API_BASE_URL + "/api/v1/transcriptions/upload", bearerToken = token, body = createBody)
         }
         val jobId = uploadSession.getJSONObject("job").getString("job_id")
@@ -802,6 +823,7 @@ class WorkspaceBackend(context: Context) {
     ): JSONObject =
         withContext(Dispatchers.IO) {
             authed { token ->
+                requireFeatureEnabled(token, "meeting_assistant")
                 val cleanQuestion = question.trim()
                 require(cleanQuestion.length >= 3) { "Enter a question with at least three characters." }
                 require(cleanQuestion.length <= AssistantReports.MAX_QUESTION_CHARS) {
@@ -1435,6 +1457,7 @@ class WorkspaceBackend(context: Context) {
         templateId: String,
         regenerate: Boolean = false
     ): JSONObject = authed { token ->
+        requireFeatureEnabled(token, "meeting_notes")
         requestJson(
             "POST",
             WorkspaceConfig.API_BASE_URL + "/api/v1/meetings/$meetingId/notes",
@@ -1464,6 +1487,7 @@ class WorkspaceBackend(context: Context) {
     suspend fun createLiveSession(language: String?): String {
         val body = JSONObject().put("language", language ?: JSONObject.NULL)
         val response = authed { token ->
+            requireFeatureEnabled(token, "live_transcription")
             requestText(
                 "POST", WorkspaceConfig.SUPABASE_URL + "/rest/v1/live_sessions",
                 publicHeaders + ("Prefer" to "return=representation"), token, body.toString()
@@ -1616,6 +1640,23 @@ class WorkspaceBackend(context: Context) {
             userId = userId,
             email = user?.optString("email")?.takeIf { it.isNotBlank() } ?: previous?.email.orEmpty()
         )
+    }
+
+    private fun requireFeatureEnabled(token: String, flag: String) {
+        val flags = requestJson(
+            "GET",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/features",
+            bearerToken = token
+        ).toWorkspaceFeatureFlags()
+        val enabled = when (flag) {
+            "live_transcription" -> flags.liveTranscription
+            "shared_gpu_transcription" -> flags.sharedGpuTranscription
+            "meeting_notes" -> flags.meetingNotes
+            "meeting_assistant" -> flags.meetingAssistant
+            "cloud_inference" -> flags.cloudInference
+            else -> false
+        }
+        check(enabled) { "This capability is currently disabled by the workspace release configuration." }
     }
 
     private fun requestJson(
