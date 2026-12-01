@@ -882,7 +882,7 @@ private fun OverviewContent(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("Generate a summary automatically", fontWeight = FontWeight.SemiBold)
                     Text(
-                        "Opt in to have your configured notes worker create a General meeting summary after a transcript is saved.",
+                        "Opt in to send transcript text to your configured notes inference endpoint for a General meeting summary after the transcript is saved. Endpoint location and retention are controlled by your workspace configuration.",
                         color = Muted,
                         style = MaterialTheme.typography.bodySmall
                     )
