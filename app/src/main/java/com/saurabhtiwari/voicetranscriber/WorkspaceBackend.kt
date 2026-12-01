@@ -288,6 +288,10 @@ class WorkspaceBackend(context: Context) {
     /** Runs an authenticated request; see [SessionManager.authed]. */
     private suspend fun <T> authed(block: suspend (accessToken: String) -> T): T = sessions.authed(block)
 
+    suspend fun loadFeatureFlags(): JSONObject = authed { token ->
+        requestJson("GET", WorkspaceConfig.API_BASE_URL + "/api/v1/features", bearerToken = token)
+    }
+
     suspend fun loadRecordings(): List<RecordingItem> {
         val userId = sessions.active()?.userId ?: throw SessionExpiredException()
         val jobsUrl = Uri.parse(WorkspaceConfig.SUPABASE_URL + "/rest/v1/transcription_jobs")
@@ -381,6 +385,7 @@ class WorkspaceBackend(context: Context) {
             .put("model", model ?: JSONObject.NULL)
             .put("initial_prompt", initialPrompt?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
         val uploadSession = authed { token ->
+            requireFeatureEnabled(token, "shared_gpu_transcription")
             requestJson("POST", WorkspaceConfig.API_BASE_URL + "/api/v1/transcriptions/upload", bearerToken = token, body = createBody)
         }
         val jobId = uploadSession.getJSONObject("job").getString("job_id")
@@ -802,6 +807,7 @@ class WorkspaceBackend(context: Context) {
     ): JSONObject =
         withContext(Dispatchers.IO) {
             authed { token ->
+                requireFeatureEnabled(token, "meeting_assistant")
                 val cleanQuestion = question.trim()
                 require(cleanQuestion.length >= 3) { "Enter a question with at least three characters." }
                 require(cleanQuestion.length <= AssistantReports.MAX_QUESTION_CHARS) {
@@ -1435,6 +1441,7 @@ class WorkspaceBackend(context: Context) {
         templateId: String,
         regenerate: Boolean = false
     ): JSONObject = authed { token ->
+        requireFeatureEnabled(token, "meeting_notes")
         requestJson(
             "POST",
             WorkspaceConfig.API_BASE_URL + "/api/v1/meetings/$meetingId/notes",
@@ -1464,6 +1471,7 @@ class WorkspaceBackend(context: Context) {
     suspend fun createLiveSession(language: String?): String {
         val body = JSONObject().put("language", language ?: JSONObject.NULL)
         val response = authed { token ->
+            requireFeatureEnabled(token, "live_transcription")
             requestText(
                 "POST", WorkspaceConfig.SUPABASE_URL + "/rest/v1/live_sessions",
                 publicHeaders + ("Prefer" to "return=representation"), token, body.toString()
@@ -1616,6 +1624,15 @@ class WorkspaceBackend(context: Context) {
             userId = userId,
             email = user?.optString("email")?.takeIf { it.isNotBlank() } ?: previous?.email.orEmpty()
         )
+    }
+
+    private fun requireFeatureEnabled(token: String, flag: String) {
+        val flags = requestJson(
+            "GET",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/features",
+            bearerToken = token
+        )
+        check(flags.optBoolean(flag, false)) { "This capability is currently disabled by the workspace release configuration." }
     }
 
     private fun requestJson(
