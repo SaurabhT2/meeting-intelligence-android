@@ -30,13 +30,6 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: "platform-tools"
-      - name: Cache NDK and CMake
-        uses: actions/cache@v4
-        with:
-          path: |
-            ${{ env.ANDROID_HOME }}/ndk
-            ${{ env.ANDROID_HOME }}/cmake
-          key: android-native-${{ runner.os }}-ndk28.0.13004108-cmake3.22.1
       - name: Install Android SDK, NDK and CMake
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;28.0.13004108" "cmake;3.22.1"
       - name: Run unit tests
@@ -58,7 +51,7 @@ jobs:
     # Samvad is the owner-controlled Windows runner with the local API 36 AVD.
     # Never execute PR code on this self-hosted machine. Run only on pushes to
     # the consolidated trusted branch.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/phase4-5-executive-memory-agents'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/feature/phase1-6-consolidated' || github.ref == 'refs/heads/feature/phase4-5-executive-memory-agents' || github.ref == 'refs/heads/feature/phase6-contextual-location-intelligence')
     needs: build
     runs-on: [self-hosted, Windows, X64]
     timeout-minutes: 60

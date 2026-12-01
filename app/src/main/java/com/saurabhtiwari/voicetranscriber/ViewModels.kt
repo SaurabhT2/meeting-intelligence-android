@@ -25,7 +25,7 @@ import java.io.File
 import java.io.IOException
 import java.time.Instant
 
-enum class WorkspaceTab { OVERVIEW, TRANSCRIBE, HISTORY, ACTIONS, MEMORY, ASK }
+enum class WorkspaceTab { OVERVIEW, TRANSCRIBE, HISTORY, ACTIONS, MEMORY, LOCATION, ASK }
 enum class TranscriptionMode { LOCAL, SHARED_GPU }
 enum class HistoryFilter { ALL, PROCESSING, COMPLETED, ATTENTION }
 
@@ -153,6 +153,22 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         private set
     var actionsError by mutableStateOf("")
         private set
+
+    var workflowSnapshot by mutableStateOf<MyActionsSnapshot?>(null)
+        private set
+    var workflowLoading by mutableStateOf(false)
+        private set
+    var workflowError by mutableStateOf("")
+        private set
+    var workflowNotice by mutableStateOf("")
+        private set
+    var workflowHistory by mutableStateOf<WorkflowHistory?>(null)
+        private set
+    var notifications by mutableStateOf(emptyList<AppNotification>())
+        private set
+    var notificationPrefs by mutableStateOf<NotificationPrefs?>(null)
+        private set
+    val pushAvailable: Boolean get() = PushRegistrar.isAvailable(appContext)
 
     var executiveMemoryBriefing by mutableStateOf<ExecutiveMemoryBriefing?>(null)
         private set
@@ -287,6 +303,11 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
     var notesBusy by mutableStateOf(false)
         private set
     var meetingNotesStatus by mutableStateOf("")
+
+    /** Outcome of the last audio clip save (P2-08); empty when idle. */
+    var audioClipStatus by mutableStateOf("")
+    private var currentAudio: File? = null
+    private var audioEdits = AudioEdits()
         private set
     var errorMessage by mutableStateOf("")
         private set
@@ -362,6 +383,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         loadMeetingIntelligencePreferences()
         refreshHistory()
         refreshActions()
+        refreshWorkflow()
         triggerSync()
     }
 
@@ -736,14 +758,37 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         val request = ++detailRequest
         speakerAliases = emptyMap()
         player.release()
+        currentAudio = null
+        audioEdits = AudioEdits()
+        audioClipStatus = ""
         viewModelScope.launch {
             val (aliases, audio) = withContext(Dispatchers.IO) {
                 speakerAliasStore.get(key) to audioLinks.resolve(services.recordingsDir, listOf(key) + extraKeys, title)
             }
             if (request != detailRequest) return@launch // another recording was opened meanwhile
             speakerAliases = aliases
-            if (audio != null) player.load(audio)
+            currentAudio = audio
+            if (audio != null) {
+                player.load(audio)
+                loadAudioEditsAndAnalysis(request, audio)
+            }
         }
+    }
+
+    /** Restores the saved trim, then analyses the audio for the waveform and silence map (P2-04/05/06). */
+    private suspend fun loadAudioEditsAndAnalysis(request: Int, audio: File) {
+        val edits = withContext(Dispatchers.IO) { AudioEdits.load(audio) }
+        if (request != detailRequest) return
+        audioEdits = edits
+        player.setTrim(edits.trim)
+        val analysis = try {
+            AudioAnalyzer.analyze(getApplication<Application>(), audio)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            null // playback still works without a waveform
+        }
+        if (request == detailRequest && analysis != null) player.setAnalysis(analysis)
     }
 
     private fun currentKey(): String? =
@@ -752,6 +797,9 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
     fun closeDetail() {
         detailRequest++
         player.release()
+        currentAudio = null
+        audioEdits = AudioEdits()
+        audioClipStatus = ""
         currentMeeting = null
         currentLocalRecord = null
         meetingNotes = null
@@ -772,6 +820,49 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
     fun seekPlayback(positionMs: Int) = player.seekTo(positionMs)
 
     fun setPlaybackSpeed(speed: Float) = player.setSpeed(speed)
+
+    fun setSkipSilence(enabled: Boolean) = player.setSkipSilence(enabled)
+
+    /** Sets or clears the non-destructive trim window and remembers it beside the audio file. */
+    fun setTrim(spec: TrimSpec?) {
+        player.setTrim(spec)
+        saveAudioEdits(audioEdits.copy(trim = player.state.value.trim))
+    }
+
+    private fun saveAudioEdits(edits: AudioEdits) {
+        audioEdits = edits
+        val audio = currentAudio ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                AudioEdits.save(audio, edits)
+            } catch (_: IOException) {
+                // Not saving the trim only means it is forgotten next time; the audio is untouched.
+            }
+        }
+    }
+
+    /** Writes the trimmed range (or [range]) as a WAV to [target]; reports the outcome through [audioClipStatus]. */
+    fun saveAudioClip(target: Uri, range: TimeRangeMs? = null) {
+        val audio = currentAudio ?: return
+        val window = range ?: player.state.value.trim?.let { TimeRangeMs(it.startMs, it.endMs) }
+        if (window == null) {
+            audioClipStatus = "Set a trim range first, then save it as a clip."
+            return
+        }
+        audioClipStatus = "Saving clip…"
+        viewModelScope.launch {
+            audioClipStatus = try {
+                val written = getApplication<Application>().contentResolver.openOutputStream(target, "wt")?.use { out ->
+                    AudioAnalyzer.writeClipWav(getApplication<Application>(), audio, window, out)
+                } ?: false
+                if (written) "Clip saved." else "That range has no audio."
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                "The clip could not be saved."
+            }
+        }
+    }
 
     fun playFrom(startSeconds: Double) {
         if (!RecordingController.state.value.active) player.playFrom(startSeconds)
@@ -959,7 +1050,10 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
     private suspend fun purgeLocalCopies(keys: List<String>, title: String?) = withContext(Dispatchers.IO) {
         keys.forEach(speakerAliasStore::clear)
         audioLinks.unlinkAndCollectOrphans(keys, title).forEach { name ->
-            File(services.recordingsDir, name).takeIf { it.isFile }?.delete()
+            File(services.recordingsDir, name).takeIf { it.isFile }?.let { audio ->
+                audio.delete()
+                AudioEdits.sidecarFor(audio).delete() // trim/clip edits belong to the audio file
+            }
         }
     }
 
@@ -1316,6 +1410,121 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
             } catch (error: Exception) {
                 actionsError = describe(error, "Unable to delete this action.")
             }
+        }
+    }
+
+    // ---- Phase 5: workflow approvals, audit/rollback, notifications, push ---------------------
+
+    private inline fun workflowCall(fallback: String, crossinline block: suspend () -> Unit) {
+        viewModelScope.launch {
+            workflowError = ""
+            try {
+                block()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                workflowError = describe(error, fallback)
+            }
+        }
+    }
+
+    fun refreshWorkflow() {
+        viewModelScope.launch {
+            workflowLoading = true
+            workflowError = ""
+            try {
+                workflowSnapshot = backend.loadMyActions()
+                notifications = backend.loadNotifications("unread")
+                val prefs = backend.loadNotificationPrefs()
+                notificationPrefs = prefs
+                // Keep the server-side subscription current (token rotation, reinstall).
+                if (prefs.pushEnabled && PushRegistrar.isAvailable(appContext)) {
+                    runCatching { PushRegistrar.enable(appContext, backend) }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                workflowError = describe(error, "Unable to load workflow actions.")
+            } finally {
+                workflowLoading = false
+            }
+        }
+    }
+
+    fun decideApproval(approval: WorkflowApprovalRow, approve: Boolean, reason: String?) =
+        workflowCall("Unable to record your decision.") {
+            backend.decideWorkflowApproval(approval.id, approve, reason)
+            workflowNotice = if (approve) "Approved. The action is queued." else "Rejected. Nothing will run."
+            workflowSnapshot = backend.loadMyActions()
+        }
+
+    fun openWorkflowHistory(action: WorkflowActionRow) = workflowCall("Unable to load history.") {
+        val events = backend.loadWorkflowAudit(action.id)
+        val attempts = backend.loadWorkflowAttempts(action.id)
+        workflowHistory = WorkflowHistory(action, events, attempts)
+    }
+
+    fun closeWorkflowHistory() {
+        workflowHistory = null
+    }
+
+    fun proposeRollback(action: WorkflowActionRow, reason: String) {
+        if (!Phase5Rules.canProposeRollback(action) || !Phase5Rules.validRollbackReason(reason)) return
+        workflowCall("Unable to propose a rollback.") {
+            // One key per user confirmation: a retry of the same tap cannot create a second proposal.
+            val key = Phase5Rules.rollbackIdempotencyKey(action.id, rollbackNonce(action.id))
+            backend.proposeWorkflowRollback(action.id, reason, key)
+            rollbackNonces.remove(action.id)
+            workflowNotice = "Rollback proposed. It runs only after you approve it."
+            workflowHistory = null
+            workflowSnapshot = backend.loadMyActions()
+        }
+    }
+
+    private val rollbackNonces = mutableMapOf<String, String>()
+
+    /** Same nonce until the proposal succeeds, so a retried tap reuses the same idempotency key. */
+    private fun rollbackNonce(actionId: String): String =
+        rollbackNonces.getOrPut(actionId) { java.util.UUID.randomUUID().toString().take(12) }
+
+    fun dismissNotification(notification: AppNotification) =
+        workflowCall("Unable to dismiss this notification.") {
+            backend.setNotificationStatus(notification.id, "dismissed")
+            notifications = notifications.filterNot { it.id == notification.id }
+        }
+
+    fun clearWorkflowNotice() {
+        workflowNotice = ""
+    }
+
+    fun setReminderLeadDays(days: List<Int>) {
+        val current = notificationPrefs ?: return
+        if (days.isEmpty()) return
+        workflowCall("Unable to save reminder settings.") {
+            notificationPrefs = backend.saveNotificationPrefs(current.copy(reminderLeadDays = days))
+        }
+    }
+
+    /** Enables or disables FCM push. The caller has already obtained the notification permission. */
+    fun setPushEnabled(enabled: Boolean) {
+        val current = notificationPrefs ?: return
+        if (enabled && !PushRegistrar.isAvailable(appContext)) {
+            workflowError = "Push notifications are not configured in this build."
+            return
+        }
+        workflowCall("Unable to change push notifications.") {
+            if (enabled) {
+                PushRegistrar.enable(appContext, backend)
+            } else {
+                PushRegistrar.disable(appContext, backend)
+            }
+            notificationPrefs = backend.saveNotificationPrefs(
+                current.copy(
+                    pushEnabled = enabled,
+                    timezone = java.time.ZoneId.systemDefault().id
+                )
+            )
+            workflowNotice = if (enabled) "Push reminders are on for this device." else "Push reminders are off."
         }
     }
 

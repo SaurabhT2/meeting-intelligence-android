@@ -515,13 +515,309 @@ class WorkspaceBackend(context: Context) {
         }
     }
 
-    suspend fun askMeetings(question: String, meetingId: String? = null): JSONObject =
+    // ---- Phase 6 contextual location intelligence (all calls use the authenticated API) ----
+
+    suspend fun getLocationPreferences(): JSONObject = authed { token ->
+        requestJson("GET", WorkspaceConfig.API_BASE_URL + "/api/v1/locations/preferences", bearerToken = token)
+    }
+
+    suspend fun updateLocationPreferences(enabled: Boolean, allowExact: Boolean): JSONObject = authed { token ->
+        requestJson(
+            "PATCH",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/locations/preferences",
+            bearerToken = token,
+            body = JSONObject().put("enabled", enabled).put("allow_exact", allowExact)
+        )
+    }
+
+    suspend fun getMeetingLocationConsent(meetingId: String): JSONObject? = authed { token ->
+        val response = requestText(
+            "GET",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/locations/meetings/${URLEncoder.encode(meetingId, "UTF-8")}/consent",
+            bearerToken = token
+        )
+        if (response.isBlank() || response == "null") null else JSONObject(response)
+    }
+
+    suspend fun updateMeetingLocationConsent(
+        meetingId: String,
+        enabled: Boolean,
+        allowExact: Boolean
+    ): JSONObject = authed { token ->
+        requestJson(
+            "PUT",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/locations/meetings/${URLEncoder.encode(meetingId, "UTF-8")}/consent",
+            bearerToken = token,
+            body = JSONObject().put("enabled", enabled).put("allow_exact", allowExact)
+        )
+    }
+
+    suspend fun createMeetingLocationSnapshot(
+        meetingId: String,
+        boundary: String,
+        precision: String,
+        latitude: Double?,
+        longitude: Double?,
+        venueLabel: String?,
+        source: String,
+        idempotencyKey: String = UUID.randomUUID().toString(),
+        // ISO-8601 instant when the location was captured. Required by the API for device-location snapshots.
+        capturedAt: String? = null
+    ): JSONObject = authed { token ->
+        val body = JSONObject()
+            .put("boundary", boundary)
+            .put("precision", precision)
+            .put("latitude", latitude ?: JSONObject.NULL)
+            .put("longitude", longitude ?: JSONObject.NULL)
+            .put("venue_label", venueLabel?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
+            .put("source", source)
+            .put("idempotency_key", idempotencyKey)
+        if (capturedAt != null) body.put("captured_at", capturedAt)
+        requestJson(
+            "POST",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/locations/meetings/${URLEncoder.encode(meetingId, "UTF-8")}/snapshots",
+            bearerToken = token,
+            body = body
+        )
+    }
+
+    suspend fun loadMeetingLocationSnapshots(meetingId: String): JSONArray = authed { token ->
+        val response = requestText(
+            "GET",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/locations/meetings/${URLEncoder.encode(meetingId, "UTF-8")}/snapshots",
+            bearerToken = token
+        )
+        JSONArray(response.ifBlank { "[]" })
+    }
+
+    suspend fun searchMeetingLocations(
+        query: String? = null,
+        from: String? = null,
+        to: String? = null,
+        latitude: Double? = null,
+        longitude: Double? = null,
+        radiusMeters: Double? = null,
+        entityId: String? = null,
+        limit: Int = 100
+    ): JSONArray = authed { token ->
+        val builder = Uri.parse(WorkspaceConfig.API_BASE_URL + "/api/v1/locations/search").buildUpon()
+        query?.takeIf { it.isNotBlank() }?.let { builder.appendQueryParameter("q", it) }
+        from?.let { builder.appendQueryParameter("from", it) }
+        to?.let { builder.appendQueryParameter("to", it) }
+        latitude?.let { builder.appendQueryParameter("latitude", it.toString()) }
+        longitude?.let { builder.appendQueryParameter("longitude", it.toString()) }
+        radiusMeters?.let { builder.appendQueryParameter("radius_meters", it.toString()) }
+        entityId?.let { builder.appendQueryParameter("entity_id", it) }
+        builder.appendQueryParameter("limit", limit.coerceIn(1, 500).toString())
+        val response = requestText("GET", builder.build().toString(), bearerToken = token)
+        JSONArray(response.ifBlank { "[]" })
+    }
+
+    suspend fun associateLocationWithEntity(
+        snapshotId: String,
+        entityId: String,
+        associationType: String
+    ): JSONObject = authed { token ->
+        requestJson(
+            "POST",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/locations/snapshots/${URLEncoder.encode(snapshotId, "UTF-8")}/associations",
+            bearerToken = token,
+            body = JSONObject().put("entity_id", entityId).put("association_type", associationType)
+        )
+    }
+
+    suspend fun removeLocationEntityAssociation(snapshotId: String, entityId: String) = authed { token ->
+        requestText(
+            "DELETE",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/locations/snapshots/${URLEncoder.encode(snapshotId, "UTF-8")}/associations/${URLEncoder.encode(entityId, "UTF-8")}",
+            bearerToken = token
+        )
+        Unit
+    }
+
+    suspend fun getLocationAwareBriefing(entityId: String): JSONObject = authed { token ->
+        requestJson(
+            "GET",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/locations/briefings/${URLEncoder.encode(entityId, "UTF-8")}",
+            bearerToken = token
+        )
+    }
+
+    suspend fun getLocationTravelTimeline(from: String? = null, to: String? = null): JSONArray = authed { token ->
+        val builder = Uri.parse(WorkspaceConfig.API_BASE_URL + "/api/v1/locations/travel-timeline").buildUpon()
+        from?.let { builder.appendQueryParameter("from", it) }
+        to?.let { builder.appendQueryParameter("to", it) }
+        val response = requestText("GET", builder.build().toString(), bearerToken = token)
+        JSONArray(response.ifBlank { "[]" })
+    }
+
+    suspend fun exportLocationData(): JSONObject = authed { token ->
+        requestJson("GET", WorkspaceConfig.API_BASE_URL + "/api/v1/locations/export", bearerToken = token)
+    }
+
+    suspend fun deleteLocationSnapshot(snapshotId: String) = authed { token ->
+        requestText(
+            "DELETE",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/locations/snapshots/${URLEncoder.encode(snapshotId, "UTF-8")}",
+            bearerToken = token
+        )
+        Unit
+    }
+
+    suspend fun deleteMeetingLocationData(meetingId: String): JSONObject = authed { token ->
+        requestJson(
+            "DELETE",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/locations/meetings/${URLEncoder.encode(meetingId, "UTF-8")}",
+            bearerToken = token
+        )
+    }
+
+    suspend fun deleteAllLocationData(): JSONObject = authed { token ->
+        requestJson("DELETE", WorkspaceConfig.API_BASE_URL + "/api/v1/locations", bearerToken = token)
+    }
+
+    // ---- Phase 6 completion: venues (P6-03), in-record map (P6-04), conference/offsite events (P6-08) ----
+
+    suspend fun getMeetingLocationMap(meetingId: String): JSONObject = authed { token ->
+        requestJson(
+            "GET",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/locations/meetings/${URLEncoder.encode(meetingId, "UTF-8")}/map",
+            bearerToken = token
+        )
+    }
+
+    suspend fun loadLocationVenues(): JSONArray = authed { token ->
+        val response = requestText("GET", WorkspaceConfig.API_BASE_URL + "/api/v1/locations/venues", bearerToken = token)
+        JSONArray(response.ifBlank { "[]" })
+    }
+
+    suspend fun createLocationVenue(snapshotId: String, name: String): JSONObject = authed { token ->
+        requestJson(
+            "POST",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/locations/venues",
+            bearerToken = token,
+            body = JSONObject().put("snapshot_id", snapshotId).put("name", name.trim())
+        )
+    }
+
+    suspend fun deleteLocationVenue(venueId: String) = authed { token ->
+        requestText(
+            "DELETE",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/locations/venues/${URLEncoder.encode(venueId, "UTF-8")}",
+            bearerToken = token
+        )
+        Unit
+    }
+
+    /** Suggestions list only the caller's own saved venues near the snapshot; nothing is applied. */
+    suspend fun suggestLocationVenues(snapshotId: String): JSONArray = authed { token ->
+        val response = requestText(
+            "GET",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/locations/snapshots/${URLEncoder.encode(snapshotId, "UTF-8")}/venue-suggestions",
+            bearerToken = token
+        )
+        JSONArray(response.ifBlank { "[]" })
+    }
+
+    suspend fun applyLocationVenue(snapshotId: String, venueId: String): JSONObject = authed { token ->
+        requestJson(
+            "PUT",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/locations/snapshots/${URLEncoder.encode(snapshotId, "UTF-8")}/venue",
+            bearerToken = token,
+            body = JSONObject().put("venue_id", venueId)
+        )
+    }
+
+    suspend fun loadLocationEvents(): JSONArray = authed { token ->
+        val response = requestText("GET", WorkspaceConfig.API_BASE_URL + "/api/v1/locations/events", bearerToken = token)
+        JSONArray(response.ifBlank { "[]" })
+    }
+
+    suspend fun createLocationEvent(
+        name: String,
+        kind: String,
+        startsOn: String,
+        endsOn: String,
+        timezone: String,
+        venueLabel: String?
+    ): JSONObject = authed { token ->
+        requestJson(
+            "POST",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/locations/events",
+            bearerToken = token,
+            body = JSONObject()
+                .put("name", name.trim())
+                .put("kind", kind)
+                .put("starts_on", startsOn.trim())
+                .put("ends_on", endsOn.trim())
+                .put("timezone", timezone.trim())
+                .put("venue_label", venueLabel?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
+        )
+    }
+
+    suspend fun attachMeetingToLocationEvent(eventId: String, meetingId: String) = authed { token ->
+        requestText(
+            "PUT",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/locations/events/${URLEncoder.encode(eventId, "UTF-8")}/meetings/${URLEncoder.encode(meetingId, "UTF-8")}",
+            bearerToken = token
+        )
+        Unit
+    }
+
+    suspend fun detachMeetingFromLocationEvent(eventId: String, meetingId: String) = authed { token ->
+        requestText(
+            "DELETE",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/locations/events/${URLEncoder.encode(eventId, "UTF-8")}/meetings/${URLEncoder.encode(meetingId, "UTF-8")}",
+            bearerToken = token
+        )
+        Unit
+    }
+
+    suspend fun deleteLocationEvent(eventId: String) = authed { token ->
+        requestText(
+            "DELETE",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/locations/events/${URLEncoder.encode(eventId, "UTF-8")}",
+            bearerToken = token
+        )
+        Unit
+    }
+
+    suspend fun getLocationEventBriefing(eventId: String): JSONObject = authed { token ->
+        requestJson(
+            "GET",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/locations/events/${URLEncoder.encode(eventId, "UTF-8")}/briefing",
+            bearerToken = token
+        )
+    }
+
+    /**
+     * Runs a question on the durable assistant job queue and waits for the result. [meetingId] limits it to one
+     * meeting; [meetingIds] limits it to up to [AssistantReports.MAX_MEETINGS] selected meetings (reports and
+     * analysis). With neither, the API picks candidate meetings from the whole library.
+     */
+    suspend fun askMeetings(
+        question: String,
+        meetingId: String? = null,
+        meetingIds: List<String>? = null
+    ): JSONObject =
         withContext(Dispatchers.IO) {
             authed { token ->
                 val cleanQuestion = question.trim()
                 require(cleanQuestion.length >= 3) { "Enter a question with at least three characters." }
+                require(cleanQuestion.length <= AssistantReports.MAX_QUESTION_CHARS) {
+                    "Shorten the question to ${AssistantReports.MAX_QUESTION_CHARS} characters or fewer."
+                }
                 val body = JSONObject().put("question", cleanQuestion)
-                if (!meetingId.isNullOrBlank()) body.put("meeting_id", meetingId)
+                if (!meetingId.isNullOrBlank()) {
+                    body.put("meeting_id", meetingId)
+                } else if (!meetingIds.isNullOrEmpty()) {
+                    val unique = meetingIds.filter { it.isNotBlank() }.distinct()
+                    require(unique.isNotEmpty()) { "Select at least one meeting." }
+                    require(unique.size <= AssistantReports.MAX_MEETINGS) {
+                        "Select at most ${AssistantReports.MAX_MEETINGS} meetings."
+                    }
+                    body.put("meeting_ids", JSONArray(unique))
+                }
                 val base = WorkspaceConfig.API_BASE_URL.trimEnd('/')
                 val created = requestJson(
                     "POST",
@@ -553,7 +849,17 @@ class WorkspaceBackend(context: Context) {
             }
         }
 
-    suspend fun saveAssistantAnswer(question: String, result: JSONObject): JSONObject =
+    /**
+     * Saves an answer, report or analysis to the owner-scoped store. [sourceMeetingIds] are the meetings a report
+     * was generated from; they are saved alongside any cited meetings (the API requires at least one, and checks
+     * that the owner owns each). Text is clamped to the API's field limits.
+     */
+    suspend fun saveAssistantAnswer(
+        question: String,
+        result: JSONObject,
+        title: String = "Saved meeting answer",
+        sourceMeetingIds: List<String> = emptyList()
+    ): JSONObject =
         withContext(Dispatchers.IO) {
             authed { token ->
                 val citations = result.optJSONArray("citations") ?: JSONArray()
@@ -563,11 +869,17 @@ class WorkspaceBackend(context: Context) {
                     val meetingId = citations.optJSONObject(index)?.optString("meeting_id").orEmpty()
                     if (meetingId.isNotBlank() && seen.add(meetingId)) meetingIds.put(meetingId)
                 }
+                for (meetingId in sourceMeetingIds) {
+                    if (meetingId.isNotBlank() && seen.add(meetingId)) meetingIds.put(meetingId)
+                }
                 require(meetingIds.length() > 0) { "There is no cited meeting evidence to save." }
+                require(meetingIds.length() <= AssistantReports.MAX_MEETINGS) {
+                    "A saved answer can reference at most ${AssistantReports.MAX_MEETINGS} meetings."
+                }
                 val body = JSONObject()
-                    .put("title", "Saved meeting answer")
-                    .put("question", question.trim())
-                    .put("answer", result.optString("answer"))
+                    .put("title", title.trim().ifBlank { "Saved meeting answer" }.take(300))
+                    .put("question", question.trim().take(AssistantReports.MAX_QUESTION_CHARS))
+                    .put("answer", result.optString("answer").take(20_000))
                     .put("citations", citations)
                     .put("meeting_ids", meetingIds)
                     .put("confidence", result.optString("confidence", "low"))
@@ -793,6 +1105,114 @@ class WorkspaceBackend(context: Context) {
         return (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.toWorkspaceActionItem() }
     }
 
+    // ---- Phase 5: My Actions, approvals, audit/rollback, notifications, push -----------------
+
+    /** P5-11: unified commitments + workflow actions + pending approvals. */
+    suspend fun loadMyActions(): MyActionsSnapshot = authed { token ->
+        requestJson("GET", WorkspaceConfig.API_BASE_URL + "/api/v1/workflows/my-actions", bearerToken = token)
+            .toMyActionsSnapshot()
+    }
+
+    /** P5-17/P5-22: records the user's explicit decision; the API enforces ownership and state. */
+    suspend fun decideWorkflowApproval(approvalId: String, approve: Boolean, reason: String?) = authed { token ->
+        val body = JSONObject().put("decision", if (approve) "approved" else "rejected")
+        reason?.trim()?.takeIf { it.isNotEmpty() }?.let { body.put("reason", it) }
+        requestJson(
+            "POST",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/workflows/approvals/$approvalId/decision",
+            bearerToken = token,
+            body = body
+        )
+    }
+
+    suspend fun loadWorkflowAudit(actionId: String): List<WorkflowAuditEvent> = authed { token ->
+        val url = Uri.parse(WorkspaceConfig.API_BASE_URL + "/api/v1/workflows/audit").buildUpon()
+            .appendQueryParameter("action_id", actionId).build().toString()
+        JSONArray(requestText("GET", url, bearerToken = token).ifBlank { "[]" }).toAuditEvents()
+    }
+
+    suspend fun loadWorkflowAttempts(actionId: String): List<WorkflowAttempt> = authed { token ->
+        val response = requestText(
+            "GET",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/workflows/actions/$actionId/attempts",
+            bearerToken = token
+        )
+        JSONArray(response.ifBlank { "[]" }).toAttempts()
+    }
+
+    /** P5-22: proposes a compensating action. It still needs explicit approval before it runs. */
+    suspend fun proposeWorkflowRollback(actionId: String, reason: String, idempotencyKey: String) = authed { token ->
+        requestJson(
+            "POST",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/workflows/actions/$actionId/rollback",
+            bearerToken = token,
+            body = JSONObject()
+                .put("reason", reason.trim())
+                .put("payload", JSONObject())
+                .put("idempotency_key", idempotencyKey)
+        )
+    }
+
+    suspend fun loadNotifications(status: String = "unread"): List<AppNotification> = authed { token ->
+        val url = Uri.parse(WorkspaceConfig.API_BASE_URL + "/api/v1/notifications").buildUpon()
+            .appendQueryParameter("status", status).build().toString()
+        JSONArray(requestText("GET", url, bearerToken = token).ifBlank { "[]" }).toNotifications()
+    }
+
+    suspend fun setNotificationStatus(notificationId: String, status: String) = authed { token ->
+        require(status == "read" || status == "dismissed")
+        requestJson(
+            "PATCH",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/notifications/$notificationId",
+            bearerToken = token,
+            body = JSONObject().put("status", status)
+        )
+    }
+
+    suspend fun loadNotificationPrefs(): NotificationPrefs = authed { token ->
+        requestJson(
+            "GET",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/notifications/preferences",
+            bearerToken = token
+        ).toNotificationPrefs()
+    }
+
+    suspend fun saveNotificationPrefs(prefs: NotificationPrefs): NotificationPrefs = authed { token ->
+        requestJson(
+            "PUT",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/notifications/preferences",
+            bearerToken = token,
+            body = prefs.toRequestBody()
+        ).toNotificationPrefs()
+    }
+
+    /** P5-12: registers this device's FCM token. Returns the subscription id used to unregister. */
+    suspend fun registerPushSubscription(fcmToken: String, deviceLabel: String): String = authed { token ->
+        requestJson(
+            "POST",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/notifications/push-subscriptions",
+            bearerToken = token,
+            body = JSONObject()
+                .put("platform", "android")
+                .put("endpoint", Phase5Rules.pushEndpoint(fcmToken))
+                .put("device_label", deviceLabel.take(120))
+        ).getString("id")
+    }
+
+    suspend fun deletePushSubscription(subscriptionId: String) {
+        try {
+            authed { token ->
+                requestText(
+                    "DELETE",
+                    WorkspaceConfig.API_BASE_URL + "/api/v1/notifications/push-subscriptions/$subscriptionId",
+                    bearerToken = token
+                )
+            }
+        } catch (error: HttpException) {
+            if (error.code != 404) throw error // already removed server-side
+        }
+    }
+
     /** Loads the owner-scoped daily/weekly Executive Memory briefing. */
     suspend fun loadExecutiveMemoryBriefing(period: String = "week"): ExecutiveMemoryBriefing {
         val url = Uri.parse(WorkspaceConfig.API_BASE_URL + "/api/v1/memory/briefing")
@@ -804,6 +1224,21 @@ class WorkspaceBackend(context: Context) {
             requestText("GET", url, bearerToken = token)
         }
         return JSONObject(response).toExecutiveMemoryBriefing()
+    }
+
+    /** Loads owner-scoped account or project entities for explicit location association. */
+    suspend fun loadMemoryEntities(entityType: String): JSONArray = withContext(Dispatchers.IO) {
+        require(entityType in setOf("account", "project")) { "Choose an account or project." }
+        val url = Uri.parse(WorkspaceConfig.API_BASE_URL + "/api/v1/memory/entities")
+            .buildUpon()
+            .appendQueryParameter("entity_type", entityType)
+            .appendQueryParameter("limit", "200")
+            .build()
+            .toString()
+        val response = authed { token ->
+            requestText("GET", url, bearerToken = token)
+        }
+        JSONArray(response.ifBlank { "[]" })
     }
 
     suspend fun reviewMemoryObservation(

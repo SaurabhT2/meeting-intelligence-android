@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
@@ -282,6 +283,7 @@ private fun AskMeetingsContent(backend: WorkspaceBackend) {
                         style = MaterialTheme.typography.labelMedium,
                         color = Muted
                     )
+                    AssistantInsights(response)
                     val citations = response.optJSONArray("citations") ?: org.json.JSONArray()
                     if (citations.length() > 0) {
                         OutlinedButton(
@@ -612,8 +614,14 @@ private fun MeetingWorkspaceScreen(
                     label = { Text("Memory") }
                 )
                 NavigationBarItem(
+                    selected = vm.tab == WorkspaceTab.LOCATION,
+                    onClick = { vm.tab = WorkspaceTab.LOCATION },
+                    icon = { androidx.compose.material3.Icon(Icons.Default.Place, null) },
+                    label = { Text("Places") }
+                )
+                NavigationBarItem(
                     selected = vm.tab == WorkspaceTab.ASK,
-                    onClick = { vm.tab = WorkspaceTab.ASK },
+                    onClick = { vm.tab = WorkspaceTab.ASK; vm.refreshHistory() },
                     icon = { androidx.compose.material3.Icon(Icons.Default.AutoAwesome, null) },
                     label = { Text("Ask") }
                 )
@@ -695,22 +703,22 @@ private fun MeetingWorkspaceScreen(
                     onReviewObservation = vm::reviewMemoryObservation,
                     onUpdateDecision = vm::updateMemoryDecision
                 )
-                WorkspaceTab.ASK -> ScrollingTab {
-                    AskMeetingsContent(backend = WorkspaceServices.from(context).backend)
+                WorkspaceTab.LOCATION -> ScrollingTab {
+                    LocationIntelligenceCard(availableMeetings = vm.history)
                 }
-                WorkspaceTab.ACTIONS -> Column(Modifier.weight(1f)) {
-                    ActionsContent(
-                        actions = vm.actionItems,
+                WorkspaceTab.ASK -> ScrollingTab {
+                    val assistantBackend = WorkspaceServices.from(context).backend
+                    AssistantWorkspace(
+                        backend = assistantBackend,
                         meetings = vm.history,
-                        loading = vm.actionsLoading,
-                        error = vm.actionsError,
-                        onRefresh = vm::refreshActions,
-                        onCreate = vm::createActionItem,
-                        onStatusChange = vm::updateActionStatus,
-                        onDelete = vm::deleteActionItem
+                        ask = { AskMeetingsContent(backend = assistantBackend) }
                     )
                 }
-                WorkspaceTab.HISTORY -> HistoryContent(
+                WorkspaceTab.ACTIONS -> Column(Modifier.weight(1f)) {
+                    ActionsTabContent(vm)
+                }
+                WorkspaceTab.HISTORY -> Column(Modifier.weight(1f)) {
+                    HistoryContent(
                     modifier = Modifier.weight(1f),
                     recordings = vm.history,
                     filter = vm.historyFilter,
@@ -736,6 +744,10 @@ private fun MeetingWorkspaceScreen(
                         onTogglePlay = vm::togglePlayback,
                         onSeekMs = vm::seekPlayback,
                         onSpeedChange = vm::setPlaybackSpeed,
+                        onSkipSilenceChange = vm::setSkipSilence,
+                        onTrimChange = vm::setTrim,
+                        onSaveClip = { uri -> vm.saveAudioClip(uri) },
+                        audioClipStatus = vm.audioClipStatus,
                         onPlayFrom = vm::playFrom,
                         meetingMarks = vm.meetingMarks,
                         humanNotes = vm.humanNotes,
@@ -766,7 +778,8 @@ private fun MeetingWorkspaceScreen(
                         onRemoveItem = vm::deleteItem,
                         onLeave = vm::pausePlayback
                     )
-                )
+                    )
+                }
             }
         }
     }
@@ -1355,7 +1368,11 @@ private fun HistoryContent(
                         tools.player,
                         tools.onTogglePlay,
                         tools.onSeekMs,
-                        tools.onSpeedChange
+                        tools.onSpeedChange,
+                        tools.onSkipSilenceChange,
+                        tools.onTrimChange,
+                        tools.onSaveClip,
+                        tools.audioClipStatus
                     )
                     MeetingOrganization(
                         folders = tools.meetingFolders,
@@ -1520,7 +1537,11 @@ private fun HistoryContent(
                         tools.player,
                         tools.onTogglePlay,
                         tools.onSeekMs,
-                        tools.onSpeedChange
+                        tools.onSpeedChange,
+                        tools.onSkipSilenceChange,
+                        tools.onTrimChange,
+                        tools.onSaveClip,
+                        tools.audioClipStatus
                     )
                     PlainTranscriptView(currentLocalRecord.transcript, currentLocalRecord.eventId)
                     InfoMessage("This transcript has not synced to your online workspace yet. It will retry when connectivity is available.", AmberTint, Amber)
