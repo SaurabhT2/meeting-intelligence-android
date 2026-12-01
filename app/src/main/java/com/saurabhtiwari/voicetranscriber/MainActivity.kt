@@ -283,6 +283,7 @@ private fun AskMeetingsContent(backend: WorkspaceBackend) {
                         style = MaterialTheme.typography.labelMedium,
                         color = Muted
                     )
+                    AssistantInsights(response)
                     val citations = response.optJSONArray("citations") ?: org.json.JSONArray()
                     if (citations.length() > 0) {
                         OutlinedButton(
@@ -620,7 +621,7 @@ private fun MeetingWorkspaceScreen(
                 )
                 NavigationBarItem(
                     selected = vm.tab == WorkspaceTab.ASK,
-                    onClick = { vm.tab = WorkspaceTab.ASK },
+                    onClick = { vm.tab = WorkspaceTab.ASK; vm.refreshHistory() },
                     icon = { androidx.compose.material3.Icon(Icons.Default.AutoAwesome, null) },
                     label = { Text("Ask") }
                 )
@@ -706,19 +707,15 @@ private fun MeetingWorkspaceScreen(
                     LocationIntelligenceCard(availableMeetings = vm.history)
                 }
                 WorkspaceTab.ASK -> ScrollingTab {
-                    AskMeetingsContent(backend = WorkspaceServices.from(context).backend)
+                    val assistantBackend = WorkspaceServices.from(context).backend
+                    AssistantWorkspace(
+                        backend = assistantBackend,
+                        meetings = vm.history,
+                        ask = { AskMeetingsContent(backend = assistantBackend) }
+                    )
                 }
                 WorkspaceTab.ACTIONS -> Column(Modifier.weight(1f)) {
-                    ActionsContent(
-                        actions = vm.actionItems,
-                        meetings = vm.history,
-                        loading = vm.actionsLoading,
-                        error = vm.actionsError,
-                        onRefresh = vm::refreshActions,
-                        onCreate = vm::createActionItem,
-                        onStatusChange = vm::updateActionStatus,
-                        onDelete = vm::deleteActionItem
-                    )
+                    ActionsTabContent(vm)
                 }
                 WorkspaceTab.HISTORY -> Column(Modifier.weight(1f)) {
                     HistoryContent(
@@ -747,6 +744,10 @@ private fun MeetingWorkspaceScreen(
                         onTogglePlay = vm::togglePlayback,
                         onSeekMs = vm::seekPlayback,
                         onSpeedChange = vm::setPlaybackSpeed,
+                        onSkipSilenceChange = vm::setSkipSilence,
+                        onTrimChange = vm::setTrim,
+                        onSaveClip = { uri -> vm.saveAudioClip(uri) },
+                        audioClipStatus = vm.audioClipStatus,
                         onPlayFrom = vm::playFrom,
                         meetingMarks = vm.meetingMarks,
                         humanNotes = vm.humanNotes,
@@ -1367,7 +1368,11 @@ private fun HistoryContent(
                         tools.player,
                         tools.onTogglePlay,
                         tools.onSeekMs,
-                        tools.onSpeedChange
+                        tools.onSpeedChange,
+                        tools.onSkipSilenceChange,
+                        tools.onTrimChange,
+                        tools.onSaveClip,
+                        tools.audioClipStatus
                     )
                     MeetingOrganization(
                         folders = tools.meetingFolders,
@@ -1532,7 +1537,11 @@ private fun HistoryContent(
                         tools.player,
                         tools.onTogglePlay,
                         tools.onSeekMs,
-                        tools.onSpeedChange
+                        tools.onSpeedChange,
+                        tools.onSkipSilenceChange,
+                        tools.onTrimChange,
+                        tools.onSaveClip,
+                        tools.audioClipStatus
                     )
                     PlainTranscriptView(currentLocalRecord.transcript, currentLocalRecord.eventId)
                     InfoMessage("This transcript has not synced to your online workspace yet. It will retry when connectivity is available.", AmberTint, Amber)

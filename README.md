@@ -110,6 +110,13 @@ Rename, delete and server-side search rely on row-level-security policies in the
 - Service-role keys, worker credentials, and inference secrets never ship in the Android app.
 - There is no mandatory transcription subscription or third-party cloud inference provider.
 
-## Phase 6 — contextual location (first increment)\n\n- Location tagging is off by default and requires both global opt-in and explicit per-meeting consent.\n- Captures are one-shot start/end actions; approximate is default and exact requires a separate setting. No background location permission or continuous tracking is used.\n- Location snapshots, consent, venue labels, search, account/project links, briefing context, travel timeline, export and independent deletion are now API-backed. The server enforces owner-scoped RLS and consent. The Android client captures location only on explicit foreground start/end actions; no background permission or tracking service is used.\n\n## Shared backend
+## Phase 6 — contextual location (first increment)
+
+- Location tagging is off by default and requires both global opt-in and explicit per-meeting consent.
+- Captures are one-shot start/end actions; approximate is default and exact requires a separate setting. No background location permission or continuous tracking is used.
+- Location snapshots, consent, venue labels, search, account/project links, briefing context, travel timeline, export and independent deletion are now API-backed. The server enforces owner-scoped RLS and consent. The Android client captures location only on explicit foreground start/end actions; no background permission or tracking service is used.
+- Saved venues, a tile-free in-record map and conference/offsite events are available once location tagging is on. Nothing is sent to a map provider unless you confirm the disclosure, and suggestions never apply automatically.
+
+## Shared backend
 
 The FastAPI contract and Supabase data model are maintained in [whisper-platform-api](https://github.com/SaurabhT2/whisper-platform-api). Android calls the same API version used by the web app.

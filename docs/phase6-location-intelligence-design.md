@@ -115,11 +115,20 @@ The roadmap does not specify a detailed schema, retention period, geocoding prov
 - Added a synced-meeting picker, consent controls, one-shot browser location capture, manual venue labels, explicit start/end snapshots, OpenStreetMap handoff, search, account/project entity pickers, briefing context, travel timeline, JSON export and independent deletion.
 - Browser location permission is requested only after an explicit snapshot action; there is no background tracking or geofencing.
 
+### Phase 6 completion: venues, in-record map, conference/offsite mode (P6-03, P6-04, P6-08)
+
+- **P6-03 Saved venues.** A venue is created from one of the user's own consented snapshots and stored at approximate precision only. "Suggest" lists only the user's own saved venues within their radius and applies nothing until the user taps "Use". No outside geocoder is involved.
+- **P6-04 In-record map.** The API returns a tile-free plot (positions, scale bar, uncertainty, straight-line distance). The app draws it locally, so viewing a meeting contacts no map provider. A map app opens only after the user confirms the disclosure. The old per-snapshot "Open map" button, which opened a map without disclosure, was removed. A true basemap remains a product decision, because tiles reveal the viewed area to a third party.
+- **P6-08 Conference and offsite mode.** A named event of up to 31 days with an IANA time zone. Only meetings the user attaches are included; nothing is inferred from dates or places. The briefing groups attached meetings by local day with consented venues.
+- **Fix.** Device-location snapshots now send `captured_at`. The API rejects device-location snapshots without it, so GPS capture would previously have failed validation.
+- **Fix.** A snapshot without a venue label no longer shows the text "null" (Android's `org.json` returns that string for JSON null).
+- **Verification.** The parsing and formatting logic in `LocationContext.kt` is covered by JVM unit tests (`LocationContextTest`) whose fixtures come from the real API responses. The Compose screens in `LocationContextCards.kt` and the edits to `LocationIntelligenceCard.kt` were not compiled in the authoring environment. Android CI must pass before merge.
+
 ### Remaining release gates and known limitations
 
 - Start/end snapshots are explicit user actions. They are not automatically attached to the recorder's start/stop lifecycle.
 - Location capture currently requires an online authenticated API call; there is no offline location-snapshot queue.
-- Venue labels are user-entered. Reverse geocoding and third-party venue lookup are intentionally not implemented.
+- Venue labels are user-entered or chosen from the user's own saved venues. Reverse geocoding and third-party venue lookup are intentionally not implemented.
 - Travel timeline distances are straight-line estimates, not driving or walking routes.
 - API CI is green. Android CI is being rerun after a Kotlin compile correction; do not merge until its unit tests, lint, debug APK build and native-library alignment checks are green.
 - Web CI jobs have repeatedly ended before runner allocation (`runner_id: 0`, with no executed steps). ESLint, TypeScript, production build and Playwright therefore remain unverified. The API workflow's optional cross-repository browser-acceptance job is also skipped because `PHASE5_CROSS_REPO_TOKEN` is not configured. Vercel preview deployment is separately blocked by the account's daily deployment quota.

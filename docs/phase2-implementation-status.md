@@ -7,13 +7,13 @@ This tracker distinguishes **code implemented** from **validated / production us
 | ID | Feature | Implementation status | Notes |
 |---|---|---|---|
 | P2-01 | Global meeting search | Implemented in API, Android, Web and iOS branches | PostgreSQL full-text search across meeting title and transcript; production migration pending |
-| P2-02 | Search by topic, participant, customer, project | Partial | Transcript/title text search works; dedicated participant/customer/project filters remain |
-| P2-03 | Date, speaker and meeting filters | Pending | |
-| P2-04 | Playback speed and skip silence | Partial | Android speed selector 0.75x–2x; transcript-gap skipping / true silence detection remains |
-| P2-05 | Speaker navigation and waveform | Partial | Android speaker jump navigation; waveform remains |
-| P2-06 | Trim recording and audio highlights | Partial | Timestamp bookmarks exist; non-destructive trim and audio clip highlights remain |
+| P2-02 | Search by topic, participant, customer, project | Partial | `HistoryFilters` entity-level criteria (participant/customer/project/topic/tag/folder) implemented and unit-tested; UI and a facet data source from synced workspace data remain |
+| P2-03 | Date, speaker and meeting filters | Partial | `HistoryFilters` date-range (time-zone aware), speaker and meeting filters implemented and unit-tested; filter UI wiring on the recordings list remains |
+| P2-04 | Playback speed and skip silence | Implemented (device validation pending) | Speed selector plus true silence detection from audio RMS and a "Skip silence" toggle; unit-tested logic, on-device behaviour unverified |
+| P2-05 | Speaker navigation and waveform | Implemented (device validation pending) | Speaker jump navigation plus waveform from decoded audio with tap-to-seek, played/trimmed shading |
+| P2-06 | Trim recording and audio highlights | Partial | Non-destructive trim (sidecar JSON, playback and seek confined to window) implemented; named audio-highlight clip UI and server sync remain |
 | P2-07 | Folders, tags, categories | Implemented in API, Android, Web and iOS branches | Additive schema and owner-scoped endpoints; production migration pending |
-| P2-08 | Audio export and shareable clips | Pending | |
+| P2-08 | Audio export and shareable clips | Partial | Trimmed range saved as WAV clip through the system file picker (original untouched); sharing is via the saved file; server-side clips remain |
 | P2-09 | Editable transcript | Implemented in API, Android, Web and iOS branches | Synced transcript update is owner-scoped; production migration not required, API deployment required |
 | P2-10 | Rename and correct speaker labels | Partial | Android speaker display-name persistence exists; cross-platform correction UI remains |
 | P2-11 | Custom vocabulary and jargon | Pending | |

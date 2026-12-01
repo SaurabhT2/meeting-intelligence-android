@@ -44,6 +44,14 @@
             android:name=".RecordingService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
+        <!-- P5-12: inert unless the build contains a Firebase configuration. -->
+        <service
+            android:name=".WhisperMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
         <service
             android:name=".KeepAliveService"
             android:exported="false"

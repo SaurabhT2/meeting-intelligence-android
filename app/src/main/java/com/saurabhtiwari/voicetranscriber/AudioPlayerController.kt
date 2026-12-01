@@ -20,7 +20,15 @@ data class PlayerState(
     val positionMs: Int = 0,
     val durationMs: Int = 0,
     val speed: Float = 1f,
-    val error: String = ""
+    val error: String = "",
+    /** P2-04: when true, silences longer than [SilenceMap] thresholds are skipped during playback. */
+    val skipSilence: Boolean = false,
+    /** P2-05: normalised 0..1 peak per bar; empty until the audio has been analysed. */
+    val waveform: List<Float> = emptyList(),
+    /** P2-04: whether any skippable silence was found (the toggle is hidden when there is none). */
+    val hasSilence: Boolean = false,
+    /** P2-06: non-destructive trim window; playback and seeking stay inside it. */
+    val trim: TrimSpec? = null
 )
 
 /**
@@ -37,6 +45,9 @@ class AudioPlayerController(private val scope: CoroutineScope) {
     private var prepared = false
     private var finished = false
     private var ticker: Job? = null
+    private var silences: List<TimeRangeMs> = emptyList()
+    private var skipSilence = false
+    private var trim: TrimSpec? = null
 
     /** Loads [file] (no-op if it is already loaded). Playback state updates once the file is prepared. */
     fun load(file: File) {
@@ -54,7 +65,16 @@ class AudioPlayerController(private val scope: CoroutineScope) {
             mediaPlayer.setOnPreparedListener { ready ->
                 if (player !== ready) return@setOnPreparedListener
                 prepared = true
-                mutableState.value = PlayerState(loaded = true, durationMs = ready.duration.coerceAtLeast(0))
+                val duration = ready.duration.coerceAtLeast(0)
+                trim = trim?.clampedTo(duration)
+                mutableState.value = PlayerState(
+                    loaded = true,
+                    durationMs = duration,
+                    skipSilence = skipSilence,
+                    hasSilence = silences.isNotEmpty(),
+                    waveform = mutableState.value.waveform,
+                    trim = trim
+                )
             }
             mediaPlayer.setOnCompletionListener {
                 finished = true
@@ -86,8 +106,12 @@ class AudioPlayerController(private val scope: CoroutineScope) {
                 mutableState.update { it.copy(playing = false) }
             } else {
                 if (finished) {
-                    active.seekTo(0)
+                    active.seekTo(trim?.startMs ?: 0)
                     finished = false
+                } else {
+                    val current = active.currentPosition
+                    val resume = if (TrimPlayback.pastEnd(trim, current)) trim!!.startMs else TrimPlayback.enforceStart(trim, current)
+                    if (resume != current) active.seekTo(resume)
                 }
                 active.start()
                 startTicker()
@@ -103,7 +127,13 @@ class AudioPlayerController(private val scope: CoroutineScope) {
         val active = player ?: return
         if (!prepared) return
         try {
-            val target = positionMs.coerceIn(0, mutableState.value.durationMs.coerceAtLeast(0))
+            val duration = mutableState.value.durationMs.coerceAtLeast(0)
+            val window = trim
+            val target = if (window != null) {
+                positionMs.coerceIn(window.startMs, (window.endMs - 1).coerceAtLeast(window.startMs))
+            } else {
+                positionMs.coerceIn(0, duration)
+            }
             active.seekTo(target)
             finished = false
             mutableState.update { it.copy(positionMs = target) }
@@ -122,6 +152,35 @@ class AudioPlayerController(private val scope: CoroutineScope) {
             mutableState.update { it.copy(speed = speed) }
         } catch (_: IllegalStateException) {
             fail("Playback speed could not be changed.")
+        }
+    }
+
+    /** Supplies the analysed waveform and silences (call once per loaded recording). */
+    fun setAnalysis(analysis: AudioAnalysis) {
+        silences = analysis.silences
+        mutableState.update { it.copy(waveform = analysis.peaks, hasSilence = silences.isNotEmpty()) }
+    }
+
+    /** Turns silence skipping on or off; takes effect on the next position tick. */
+    fun setSkipSilence(enabled: Boolean) {
+        skipSilence = enabled
+        mutableState.update { it.copy(skipSilence = enabled) }
+        if (enabled && mutableState.value.playing) startTicker() // switch to the faster polling rate
+    }
+
+    /** Sets or clears ([null]) the non-destructive trim window. A position outside it is moved inside. */
+    fun setTrim(spec: TrimSpec?) {
+        val clamped = spec?.clampedTo(mutableState.value.durationMs.takeIf { it > 0 } ?: Int.MAX_VALUE)
+        trim = clamped?.takeUnless { mutableState.value.durationMs > 0 && it.isFull(mutableState.value.durationMs) }
+        mutableState.update { it.copy(trim = trim) }
+        val active = player
+        if (active != null && prepared) {
+            try {
+                val current = active.currentPosition
+                val window = trim
+                if (window != null && (current < window.startMs || current >= window.endMs)) seekTo(window.startMs)
+            } catch (_: IllegalStateException) {
+            }
         }
     }
 
@@ -155,7 +214,9 @@ class AudioPlayerController(private val scope: CoroutineScope) {
         loadedPath = null
         prepared = false
         finished = false
-        mutableState.value = PlayerState()
+        silences = emptyList()
+        trim = null
+        mutableState.value = PlayerState(skipSilence = skipSilence)
     }
 
     private fun fail(message: String) {
@@ -170,13 +231,26 @@ class AudioPlayerController(private val scope: CoroutineScope) {
                 val active = player
                 if (active != null && prepared) {
                     try {
-                        val position = active.currentPosition
+                        var position = active.currentPosition
+                        if (TrimPlayback.pastEnd(trim, position)) {
+                            active.pause()
+                            finished = true
+                            stopTicker()
+                            mutableState.update { it.copy(playing = false, positionMs = trim?.endMs ?: position) }
+                            return@launch
+                        }
+                        if (skipSilence) {
+                            SilenceMap.skipTarget(silences, position)?.let { target ->
+                                active.seekTo(target)
+                                position = target
+                            }
+                        }
                         mutableState.update { it.copy(positionMs = position) }
                     } catch (_: IllegalStateException) {
                         return@launch
                     }
                 }
-                delay(POSITION_POLL_MS)
+                delay(if (skipSilence) SKIP_POLL_MS else POSITION_POLL_MS)
             }
         }
     }
@@ -188,6 +262,7 @@ class AudioPlayerController(private val scope: CoroutineScope) {
 
     private companion object {
         const val POSITION_POLL_MS = 250L
+        const val SKIP_POLL_MS = 100L
         val SUPPORTED_SPEEDS = setOf(0.75f, 1f, 1.25f, 1.5f, 2f)
     }
 }

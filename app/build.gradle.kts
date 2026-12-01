@@ -3,6 +3,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+// P5-12: FCM is enabled only when a Firebase config is present (not committed; inject in CI).
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
 // Values can be overridden per build with -P<NAME>=... or in ~/.gradle/gradle.properties.
 fun prop(name: String, default: String): String = providers.gradleProperty(name).orElse(default).get()
 
@@ -71,6 +75,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.work:work-runtime-ktx:2.9.1")
+    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+    implementation("com.google.firebase:firebase-messaging")
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)
     androidTestImplementation(composeBom)
