@@ -52,6 +52,14 @@ data class LiveTextChunk(
 )
 
 /** Matches the database's 500-character limit on meeting titles. */
+private fun JSONObject.toWorkspaceFeatureFlags() = WorkspaceFeatureFlags(
+    liveTranscription = optBoolean("live_transcription", false),
+    sharedGpuTranscription = optBoolean("shared_gpu_transcription", false),
+    meetingNotes = optBoolean("meeting_notes", false),
+    meetingAssistant = optBoolean("meeting_assistant", false),
+    cloudInference = optBoolean("cloud_inference", false)
+)
+
 private const val MAX_TITLE_LENGTH = 500
 
 /** Asks PostgREST to return the affected rows, so "nothing changed" (blocked by RLS) is detectable. */
@@ -177,6 +185,14 @@ class PkceVerifierStore(context: Context) {
  * session is only discarded when the auth server explicitly rejects the refresh token, never
  * because the device happens to be offline.
  */
+data class WorkspaceFeatureFlags(
+    val liveTranscription: Boolean,
+    val sharedGpuTranscription: Boolean,
+    val meetingNotes: Boolean,
+    val meetingAssistant: Boolean,
+    val cloudInference: Boolean
+)
+
 class WorkspaceBackend(context: Context) {
     private val appContext = context.applicationContext
     private val sessionStore = SecureSessionStore(appContext)
@@ -288,8 +304,8 @@ class WorkspaceBackend(context: Context) {
     /** Runs an authenticated request; see [SessionManager.authed]. */
     private suspend fun <T> authed(block: suspend (accessToken: String) -> T): T = sessions.authed(block)
 
-    suspend fun loadFeatureFlags(): JSONObject = authed { token ->
-        requestJson("GET", WorkspaceConfig.API_BASE_URL + "/api/v1/features", bearerToken = token)
+    suspend fun loadFeatureFlags(): WorkspaceFeatureFlags = authed { token ->
+        requestJson("GET", WorkspaceConfig.API_BASE_URL + "/api/v1/features", bearerToken = token).toWorkspaceFeatureFlags()
     }
 
     suspend fun loadRecordings(): List<RecordingItem> {
@@ -1631,8 +1647,16 @@ class WorkspaceBackend(context: Context) {
             "GET",
             WorkspaceConfig.API_BASE_URL + "/api/v1/features",
             bearerToken = token
-        )
-        check(flags.optBoolean(flag, false)) { "This capability is currently disabled by the workspace release configuration." }
+        ).toWorkspaceFeatureFlags()
+        val enabled = when (flag) {
+            "live_transcription" -> flags.liveTranscription
+            "shared_gpu_transcription" -> flags.sharedGpuTranscription
+            "meeting_notes" -> flags.meetingNotes
+            "meeting_assistant" -> flags.meetingAssistant
+            "cloud_inference" -> flags.cloudInference
+            else -> false
+        }
+        check(enabled) { "This capability is currently disabled by the workspace release configuration." }
     }
 
     private fun requestJson(
