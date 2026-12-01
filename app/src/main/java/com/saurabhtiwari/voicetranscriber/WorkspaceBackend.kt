@@ -673,13 +673,34 @@ class WorkspaceBackend(context: Context) {
         requestJson("DELETE", WorkspaceConfig.API_BASE_URL + "/api/v1/locations", bearerToken = token)
     }
 
-    suspend fun askMeetings(question: String, meetingId: String? = null): JSONObject =
+    /**
+     * Runs a question on the durable assistant job queue and waits for the result. [meetingId] limits it to one
+     * meeting; [meetingIds] limits it to up to [AssistantReports.MAX_MEETINGS] selected meetings (reports and
+     * analysis). With neither, the API picks candidate meetings from the whole library.
+     */
+    suspend fun askMeetings(
+        question: String,
+        meetingId: String? = null,
+        meetingIds: List<String>? = null
+    ): JSONObject =
         withContext(Dispatchers.IO) {
             authed { token ->
                 val cleanQuestion = question.trim()
                 require(cleanQuestion.length >= 3) { "Enter a question with at least three characters." }
+                require(cleanQuestion.length <= AssistantReports.MAX_QUESTION_CHARS) {
+                    "Shorten the question to ${AssistantReports.MAX_QUESTION_CHARS} characters or fewer."
+                }
                 val body = JSONObject().put("question", cleanQuestion)
-                if (!meetingId.isNullOrBlank()) body.put("meeting_id", meetingId)
+                if (!meetingId.isNullOrBlank()) {
+                    body.put("meeting_id", meetingId)
+                } else if (!meetingIds.isNullOrEmpty()) {
+                    val unique = meetingIds.filter { it.isNotBlank() }.distinct()
+                    require(unique.isNotEmpty()) { "Select at least one meeting." }
+                    require(unique.size <= AssistantReports.MAX_MEETINGS) {
+                        "Select at most ${AssistantReports.MAX_MEETINGS} meetings."
+                    }
+                    body.put("meeting_ids", JSONArray(unique))
+                }
                 val base = WorkspaceConfig.API_BASE_URL.trimEnd('/')
                 val created = requestJson(
                     "POST",
@@ -711,7 +732,17 @@ class WorkspaceBackend(context: Context) {
             }
         }
 
-    suspend fun saveAssistantAnswer(question: String, result: JSONObject): JSONObject =
+    /**
+     * Saves an answer, report or analysis to the owner-scoped store. [sourceMeetingIds] are the meetings a report
+     * was generated from; they are saved alongside any cited meetings (the API requires at least one, and checks
+     * that the owner owns each). Text is clamped to the API's field limits.
+     */
+    suspend fun saveAssistantAnswer(
+        question: String,
+        result: JSONObject,
+        title: String = "Saved meeting answer",
+        sourceMeetingIds: List<String> = emptyList()
+    ): JSONObject =
         withContext(Dispatchers.IO) {
             authed { token ->
                 val citations = result.optJSONArray("citations") ?: JSONArray()
@@ -721,11 +752,17 @@ class WorkspaceBackend(context: Context) {
                     val meetingId = citations.optJSONObject(index)?.optString("meeting_id").orEmpty()
                     if (meetingId.isNotBlank() && seen.add(meetingId)) meetingIds.put(meetingId)
                 }
+                for (meetingId in sourceMeetingIds) {
+                    if (meetingId.isNotBlank() && seen.add(meetingId)) meetingIds.put(meetingId)
+                }
                 require(meetingIds.length() > 0) { "There is no cited meeting evidence to save." }
+                require(meetingIds.length() <= AssistantReports.MAX_MEETINGS) {
+                    "A saved answer can reference at most ${AssistantReports.MAX_MEETINGS} meetings."
+                }
                 val body = JSONObject()
-                    .put("title", "Saved meeting answer")
-                    .put("question", question.trim())
-                    .put("answer", result.optString("answer"))
+                    .put("title", title.trim().ifBlank { "Saved meeting answer" }.take(300))
+                    .put("question", question.trim().take(AssistantReports.MAX_QUESTION_CHARS))
+                    .put("answer", result.optString("answer").take(20_000))
                     .put("citations", citations)
                     .put("meeting_ids", meetingIds)
                     .put("confidence", result.optString("confidence", "low"))

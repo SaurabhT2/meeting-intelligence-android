@@ -283,6 +283,7 @@ private fun AskMeetingsContent(backend: WorkspaceBackend) {
                         style = MaterialTheme.typography.labelMedium,
                         color = Muted
                     )
+                    AssistantInsights(response)
                     val citations = response.optJSONArray("citations") ?: org.json.JSONArray()
                     if (citations.length() > 0) {
                         OutlinedButton(
@@ -620,7 +621,7 @@ private fun MeetingWorkspaceScreen(
                 )
                 NavigationBarItem(
                     selected = vm.tab == WorkspaceTab.ASK,
-                    onClick = { vm.tab = WorkspaceTab.ASK },
+                    onClick = { vm.tab = WorkspaceTab.ASK; vm.refreshHistory() },
                     icon = { androidx.compose.material3.Icon(Icons.Default.AutoAwesome, null) },
                     label = { Text("Ask") }
                 )
@@ -706,7 +707,12 @@ private fun MeetingWorkspaceScreen(
                     LocationIntelligenceCard(availableMeetings = vm.history)
                 }
                 WorkspaceTab.ASK -> ScrollingTab {
-                    AskMeetingsContent(backend = WorkspaceServices.from(context).backend)
+                    val assistantBackend = WorkspaceServices.from(context).backend
+                    AssistantWorkspace(
+                        backend = assistantBackend,
+                        meetings = vm.history,
+                        ask = { AskMeetingsContent(backend = assistantBackend) }
+                    )
                 }
                 WorkspaceTab.ACTIONS -> Column(Modifier.weight(1f)) {
                     ActionsContent(
