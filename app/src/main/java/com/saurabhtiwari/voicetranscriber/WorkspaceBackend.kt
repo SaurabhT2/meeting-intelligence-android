@@ -1593,7 +1593,7 @@ class WorkspaceBackend(context: Context) {
             val response = (if (status in 200..299) connection.inputStream else connection.errorStream)
                 ?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (status !in 200..299) {
-                throw HttpException(status, "Audio upload failed (HTTP $status): " + response.take(300))
+                throw HttpException.fromResponse(status, response, connection.getHeaderField("X-Request-ID"))
             }
         } finally {
             connection.disconnect()
@@ -1666,18 +1666,11 @@ class WorkspaceBackend(context: Context) {
             val response = (if (status in 200..299) connection.inputStream else connection.errorStream)
                 ?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readText() }.orEmpty()
             if (status !in 200..299) {
-                val message = try {
-                    val json = JSONObject(response)
-                    val detail = json.opt("detail")
-                    when (detail) {
-                        is JSONObject -> detail.optString("message", detail.optString("code", response))
-                        is String -> detail
-                        else -> json.optString("message", response)
-                    }
-                } catch (_: Exception) {
-                    response.ifBlank { "Request failed (HTTP " + status + ")." }
-                }
-                throw HttpException(status, message)
+                throw HttpException.fromResponse(
+                    status,
+                    response,
+                    connection.getHeaderField("X-Request-ID")
+                )
             }
             return response
         } finally {
