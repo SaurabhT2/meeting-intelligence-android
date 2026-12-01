@@ -206,10 +206,16 @@ private fun AskMeetingsContent(backend: WorkspaceBackend) {
     var savedAnswers by remember { mutableStateOf(org.json.JSONArray()) }
     var savedAnswersBusy by remember { mutableStateOf(false) }
     var savedAnswersError by remember { mutableStateOf("") }
+    var assistantEnabled by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
     LaunchedEffect(backend) {
+        assistantEnabled = try {
+            backend.loadFeatureFlags().meetingAssistant
+        } catch (_: Exception) {
+            false
+        }
         savedAnswersBusy = true
         try {
             savedAnswers = backend.listSavedAssistantAnswers()
@@ -263,13 +269,16 @@ private fun AskMeetingsContent(backend: WorkspaceBackend) {
                     }
                 }
             },
-            enabled = !busy && question.trim().length >= 3,
+            enabled = assistantEnabled && !busy && question.trim().length >= 3,
             modifier = Modifier.fillMaxWidth()
         ) {
             if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
             else androidx.compose.material3.Icon(Icons.Default.AutoAwesome, null)
             Spacer(Modifier.width(8.dp))
             Text(if (busy) "Searching meetings…" else "Ask meetings")
+        }
+        if (!assistantEnabled) {
+            Text("Meeting assistant is disabled by the current release configuration.", color = Muted, style = MaterialTheme.typography.bodySmall)
         }
         if (error.isNotBlank()) InfoMessage(error, Color(0xFFFFEEEE), Color(0xFFB33C46))
         answer?.let { response ->
