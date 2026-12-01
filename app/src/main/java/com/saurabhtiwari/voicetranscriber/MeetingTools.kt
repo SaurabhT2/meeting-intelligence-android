@@ -8,7 +8,12 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -241,7 +246,11 @@ internal class HistoryTools(
     val exportDocument: () -> ExportDocument?,
     val onCancelJob: (RecordingItem) -> Unit,
     val onRemoveItem: (RecordingItem) -> Unit,
-    val onLeave: () -> Unit
+    val onLeave: () -> Unit,
+    val onSkipSilenceChange: (Boolean) -> Unit = {},
+    val onTrimChange: (TrimSpec?) -> Unit = {},
+    val onSaveClip: (Uri) -> Unit = {},
+    val audioClipStatus: String = ""
 )
 
 private val DangerRed = Color(0xFFB33C46)
@@ -275,8 +284,101 @@ internal fun HistorySearchField(query: String, searching: Boolean, onChange: (St
 // ---- playback ----------------------------------------------------------------------------------
 
 /** Play/pause and a seek bar for the open recording's audio; nothing is drawn when there is no audio. */
+/** Player with waveform, skip-silence, non-destructive trim and clip saving (P2-04/05/06/08). */
 @Composable
 internal fun PlayerBar(
+    state: PlayerState,
+    onToggle: () -> Unit,
+    onSeekMs: (Int) -> Unit,
+    onSpeedChange: (Float) -> Unit,
+    onSkipSilenceChange: (Boolean) -> Unit = {},
+    onTrimChange: (TrimSpec?) -> Unit = {},
+    onSaveClip: ((Uri) -> Unit)? = null,
+    clipStatus: String = ""
+) {
+    if (state.error.isNotEmpty() || !state.loaded) {
+        PlayerTransportRow(state, onToggle, onSeekMs, onSpeedChange)
+        return
+    }
+    val clipSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/wav")) { uri ->
+        if (uri != null) onSaveClip?.invoke(uri)
+    }
+    Column {
+        if (state.waveform.isNotEmpty()) PlayerWaveform(state, onSeekMs)
+        PlayerTransportRow(state, onToggle, onSeekMs, onSpeedChange)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (state.hasSilence) {
+                FilterChip(
+                    selected = state.skipSilence,
+                    onClick = { onSkipSilenceChange(!state.skipSilence) },
+                    label = { Text("Skip silence") }
+                )
+            }
+            TextButton(onClick = {
+                val end = state.trim?.endMs ?: state.durationMs
+                if (end > state.positionMs) onTrimChange(TrimSpec(state.positionMs, end))
+            }) { Text("Trim start") }
+            TextButton(onClick = {
+                val start = state.trim?.startMs ?: 0
+                if (state.positionMs > start) onTrimChange(TrimSpec(start, state.positionMs))
+            }) { Text("Trim end") }
+        }
+        if (state.trim != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Playing " + clock(state.trim.startMs) + " – " + clock(state.trim.endMs) + " (original audio is unchanged)",
+                    color = Muted,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = { onTrimChange(null) }) { Text("Reset") }
+                if (onSaveClip != null) {
+                    TextButton(onClick = { clipSaver.launch("clip.wav") }) { Text("Save clip") }
+                }
+            }
+        }
+        if (clipStatus.isNotEmpty()) {
+            Text(clipStatus, color = Muted, style = MaterialTheme.typography.labelSmall)
+        }
+    }
+}
+
+/** Bars from the audio itself; the played part is highlighted, the trimmed-out part dimmed; tap to seek. */
+@Composable
+private fun PlayerWaveform(state: PlayerState, onSeekMs: (Int) -> Unit) {
+    val duration = state.durationMs.coerceAtLeast(1)
+    Canvas(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(40.dp)
+            .pointerInput(duration) {
+                detectTapGestures { offset ->
+                    onSeekMs((offset.x / size.width.coerceAtLeast(1) * duration).toInt())
+                }
+            }
+    ) {
+        val bars = state.waveform
+        val slot = size.width / bars.size
+        val stroke = (slot * 0.6f).coerceAtLeast(1f)
+        val progress = state.positionMs.toFloat() / duration
+        bars.forEachIndexed { index, peak ->
+            val fraction = (index + 0.5f) / bars.size
+            val ms = (fraction * duration).toInt()
+            val outside = state.trim?.let { ms < it.startMs || ms >= it.endMs } ?: false
+            val color = when {
+                outside -> Muted.copy(alpha = 0.25f)
+                fraction <= progress -> Blue
+                else -> Muted
+            }
+            val x = slot * (index + 0.5f)
+            val half = (size.height * 0.5f * peak).coerceAtLeast(1f)
+            drawLine(color, Offset(x, size.height / 2 - half), Offset(x, size.height / 2 + half), strokeWidth = stroke)
+        }
+    }
+}
+
+@Composable
+private fun PlayerTransportRow(
     state: PlayerState,
     onToggle: () -> Unit,
     onSeekMs: (Int) -> Unit,
@@ -356,6 +458,9 @@ internal fun TimedTranscript(
 ) {
     val filtering = matchesOnly && query.isNotBlank()
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        transcript.speakersUnavailableNotice?.let {
+            Text(it, color = Muted, style = MaterialTheme.typography.labelSmall)
+        }
         if (transcript.hasSpeakers) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("SPEAKERS", color = Muted, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)

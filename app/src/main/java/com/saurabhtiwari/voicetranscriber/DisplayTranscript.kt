@@ -6,6 +6,15 @@ import org.json.JSONArray
 data class DisplayTranscript(val turns: List<TranscriptTurn>, val speakers: List<SpeakerStat>) {
     val hasSpeakers: Boolean get() = speakers.isNotEmpty()
     val isEmpty: Boolean get() = turns.isEmpty()
+
+    /** P1-32: tells the user why there are no speaker labels instead of silently showing plain lines. */
+    val speakersUnavailableNotice: String?
+        get() = if (!hasSpeakers && !isEmpty) SPEAKERS_UNAVAILABLE_MESSAGE else null
+
+    companion object {
+        const val SPEAKERS_UNAVAILABLE_MESSAGE =
+            "Speaker labels aren't available for this recording, so lines are shown by time only."
+    }
 }
 
 object DisplayTranscripts {

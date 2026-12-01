@@ -747,6 +747,10 @@ private fun MeetingWorkspaceScreen(
                         onTogglePlay = vm::togglePlayback,
                         onSeekMs = vm::seekPlayback,
                         onSpeedChange = vm::setPlaybackSpeed,
+                        onSkipSilenceChange = vm::setSkipSilence,
+                        onTrimChange = vm::setTrim,
+                        onSaveClip = { uri -> vm.saveAudioClip(uri) },
+                        audioClipStatus = vm.audioClipStatus,
                         onPlayFrom = vm::playFrom,
                         meetingMarks = vm.meetingMarks,
                         humanNotes = vm.humanNotes,
@@ -1367,7 +1371,11 @@ private fun HistoryContent(
                         tools.player,
                         tools.onTogglePlay,
                         tools.onSeekMs,
-                        tools.onSpeedChange
+                        tools.onSpeedChange,
+                        tools.onSkipSilenceChange,
+                        tools.onTrimChange,
+                        tools.onSaveClip,
+                        tools.audioClipStatus
                     )
                     MeetingOrganization(
                         folders = tools.meetingFolders,
@@ -1532,7 +1540,11 @@ private fun HistoryContent(
                         tools.player,
                         tools.onTogglePlay,
                         tools.onSeekMs,
-                        tools.onSpeedChange
+                        tools.onSpeedChange,
+                        tools.onSkipSilenceChange,
+                        tools.onTrimChange,
+                        tools.onSaveClip,
+                        tools.audioClipStatus
                     )
                     PlainTranscriptView(currentLocalRecord.transcript, currentLocalRecord.eventId)
                     InfoMessage("This transcript has not synced to your online workspace yet. It will retry when connectivity is available.", AmberTint, Amber)

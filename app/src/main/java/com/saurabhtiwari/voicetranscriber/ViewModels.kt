@@ -287,6 +287,11 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
     var notesBusy by mutableStateOf(false)
         private set
     var meetingNotesStatus by mutableStateOf("")
+
+    /** Outcome of the last audio clip save (P2-08); empty when idle. */
+    var audioClipStatus by mutableStateOf("")
+    private var currentAudio: File? = null
+    private var audioEdits = AudioEdits()
         private set
     var errorMessage by mutableStateOf("")
         private set
@@ -736,14 +741,37 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         val request = ++detailRequest
         speakerAliases = emptyMap()
         player.release()
+        currentAudio = null
+        audioEdits = AudioEdits()
+        audioClipStatus = ""
         viewModelScope.launch {
             val (aliases, audio) = withContext(Dispatchers.IO) {
                 speakerAliasStore.get(key) to audioLinks.resolve(services.recordingsDir, listOf(key) + extraKeys, title)
             }
             if (request != detailRequest) return@launch // another recording was opened meanwhile
             speakerAliases = aliases
-            if (audio != null) player.load(audio)
+            currentAudio = audio
+            if (audio != null) {
+                player.load(audio)
+                loadAudioEditsAndAnalysis(request, audio)
+            }
         }
+    }
+
+    /** Restores the saved trim, then analyses the audio for the waveform and silence map (P2-04/05/06). */
+    private suspend fun loadAudioEditsAndAnalysis(request: Int, audio: File) {
+        val edits = withContext(Dispatchers.IO) { AudioEdits.load(audio) }
+        if (request != detailRequest) return
+        audioEdits = edits
+        player.setTrim(edits.trim)
+        val analysis = try {
+            AudioAnalyzer.analyze(getApplication<Application>(), audio)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            null // playback still works without a waveform
+        }
+        if (request == detailRequest && analysis != null) player.setAnalysis(analysis)
     }
 
     private fun currentKey(): String? =
@@ -752,6 +780,9 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
     fun closeDetail() {
         detailRequest++
         player.release()
+        currentAudio = null
+        audioEdits = AudioEdits()
+        audioClipStatus = ""
         currentMeeting = null
         currentLocalRecord = null
         meetingNotes = null
@@ -772,6 +803,49 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
     fun seekPlayback(positionMs: Int) = player.seekTo(positionMs)
 
     fun setPlaybackSpeed(speed: Float) = player.setSpeed(speed)
+
+    fun setSkipSilence(enabled: Boolean) = player.setSkipSilence(enabled)
+
+    /** Sets or clears the non-destructive trim window and remembers it beside the audio file. */
+    fun setTrim(spec: TrimSpec?) {
+        player.setTrim(spec)
+        saveAudioEdits(audioEdits.copy(trim = player.state.value.trim))
+    }
+
+    private fun saveAudioEdits(edits: AudioEdits) {
+        audioEdits = edits
+        val audio = currentAudio ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                AudioEdits.save(audio, edits)
+            } catch (_: IOException) {
+                // Not saving the trim only means it is forgotten next time; the audio is untouched.
+            }
+        }
+    }
+
+    /** Writes the trimmed range (or [range]) as a WAV to [target]; reports the outcome through [audioClipStatus]. */
+    fun saveAudioClip(target: Uri, range: TimeRangeMs? = null) {
+        val audio = currentAudio ?: return
+        val window = range ?: player.state.value.trim?.let { TimeRangeMs(it.startMs, it.endMs) }
+        if (window == null) {
+            audioClipStatus = "Set a trim range first, then save it as a clip."
+            return
+        }
+        audioClipStatus = "Saving clip…"
+        viewModelScope.launch {
+            audioClipStatus = try {
+                val written = getApplication<Application>().contentResolver.openOutputStream(target, "wt")?.use { out ->
+                    AudioAnalyzer.writeClipWav(getApplication<Application>(), audio, window, out)
+                } ?: false
+                if (written) "Clip saved." else "That range has no audio."
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                "The clip could not be saved."
+            }
+        }
+    }
 
     fun playFrom(startSeconds: Double) {
         if (!RecordingController.state.value.active) player.playFrom(startSeconds)
@@ -959,7 +1033,10 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
     private suspend fun purgeLocalCopies(keys: List<String>, title: String?) = withContext(Dispatchers.IO) {
         keys.forEach(speakerAliasStore::clear)
         audioLinks.unlinkAndCollectOrphans(keys, title).forEach { name ->
-            File(services.recordingsDir, name).takeIf { it.isFile }?.delete()
+            File(services.recordingsDir, name).takeIf { it.isFile }?.let { audio ->
+                audio.delete()
+                AudioEdits.sidecarFor(audio).delete() // trim/clip edits belong to the audio file
+            }
         }
     }
 
