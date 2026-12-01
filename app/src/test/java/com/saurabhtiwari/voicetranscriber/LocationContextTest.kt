@@ -135,8 +135,9 @@ class LocationContextTest {
     @Test
     fun jsonNullTextIsNullNotTheStringNull() {
         val snapshot = JSONObject("""{"venue_label":null,"captured_at":"2026-12-01T10:00:00Z","blank":"  "}""")
-        // Documents the org.json gotcha that optString turns JSON null into the text "null".
-        assertEquals("null", snapshot.optString("venue_label"))
+        // Verify the JSON null is present without assuming optString's platform-specific fallback.
+        assertTrue(snapshot.has("venue_label"))
+        assertTrue(snapshot.isNull("venue_label"))
         assertNull(snapshot.optTextOrNull("venue_label"))
         assertNull(snapshot.optTextOrNull("missing"))
         assertNull(snapshot.optTextOrNull("blank"))
