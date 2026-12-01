@@ -61,22 +61,73 @@ internal fun LocationIntelligenceCard(
     var associationType by remember { mutableStateOf("account") }
     var status by remember { mutableStateOf("Location is off by default. No permission is requested until you capture a meeting boundary.") }
     var snapshots by remember { mutableStateOf(JSONArray()) }
+    var mapPlot by remember { mutableStateOf<LocationMapPlot?>(null) }
+    var venues by remember { mutableStateOf<List<LocationVenueSummary>>(emptyList()) }
+    var venueSuggestions by remember { mutableStateOf<List<LocationVenueSuggestion>>(emptyList()) }
+    var venueSuggestionsFor by remember { mutableStateOf<String?>(null) }
+    var locationEvents by remember { mutableStateOf<List<LocationEventSummary>>(emptyList()) }
+    var eventBriefing by remember { mutableStateOf<LocationEventBriefing?>(null) }
     var searchResults by remember { mutableStateOf(JSONArray()) }
     var travelTimeline by remember { mutableStateOf(JSONArray()) }
     var briefing by remember { mutableStateOf<JSONObject?>(null) }
     var pendingBoundary by remember { mutableStateOf<LocationBoundary?>(null) }
     var busy by remember { mutableStateOf(false) }
 
+    /** Runs a backend action with the busy flag, keeping coroutine cancellation intact. */
+    fun runGuarded(failure: String, block: suspend () -> Unit) {
+        scope.launch {
+            busy = true
+            try {
+                block()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                status = error.message ?: failure
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun refreshMap() {
+        val requested = meetingId.trim()
+        if (requested.isEmpty()) {
+            mapPlot = null
+            return
+        }
+        scope.launch {
+            try {
+                val plot = parseLocationMapPlot(backend.getMeetingLocationMap(requested))
+                // Ignore a slow response for a meeting the user has already switched away from.
+                if (requested == meetingId.trim()) mapPlot = plot
+            } catch (error: Exception) {
+                status = error.message ?: "Unable to load the location map."
+            }
+        }
+    }
+
+    fun openMapApp(latitude: Double, longitude: Double) {
+        val uri = Uri.parse("geo:" + latitude + "," + longitude + "?q=" + latitude + "," + longitude)
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+        } catch (_: Exception) {
+            status = "No map application is available on this device."
+        }
+    }
+
     fun refreshMeetingData() {
         if (meetingId.isBlank()) {
             snapshots = JSONArray()
+            mapPlot = null
             meetingEnabled = false
             meetingExact = false
             return
         }
         snapshots = JSONArray()
+        mapPlot = null
         meetingEnabled = false
         meetingExact = false
+        refreshMap()
         scope.launch {
             try {
                 val rows = backend.loadMeetingLocationSnapshots(meetingId.trim())
@@ -121,6 +172,21 @@ internal fun LocationIntelligenceCard(
         }
     }
 
+    LaunchedEffect(globalEnabled) {
+        if (!globalEnabled) {
+            venues = emptyList()
+            locationEvents = emptyList()
+            eventBriefing = null
+            return@LaunchedEffect
+        }
+        try {
+            venues = parseLocationVenues(backend.loadLocationVenues())
+            locationEvents = parseLocationEvents(backend.loadLocationEvents())
+        } catch (error: Exception) {
+            status = error.message ?: "Unable to load saved venues and events."
+        }
+    }
+
     val entityChoices = remember(entityOptions) {
         (0 until entityOptions.length()).mapNotNull { entityOptions.optJSONObject(it) }
     }
@@ -149,11 +215,13 @@ internal fun LocationIntelligenceCard(
                     longitude = snapshot.longitude,
                     venueLabel = snapshot.venueLabel,
                     source = snapshot.source,
-                    idempotencyKey = snapshot.idempotencyKey
+                    idempotencyKey = snapshot.idempotencyKey,
+                    capturedAt = snapshot.capturedAt
                 )
                 status = "Saved " + saved.optString("precision", "approximate") +
                     " " + boundary.name.lowercase() + " snapshot to your workspace."
                 snapshots = backend.loadMeetingLocationSnapshots(meetingId.trim())
+                refreshMap()
             } catch (error: Exception) {
                 status = error.message ?: "Unable to save the location snapshot."
             } finally {
@@ -312,7 +380,7 @@ internal fun LocationIntelligenceCard(
             }
             OutlinedTextField(
                 value = meetingId,
-                onValueChange = { meetingId = it; meetingEnabled = false; meetingExact = false; snapshots = JSONArray() },
+                onValueChange = { meetingId = it; meetingEnabled = false; meetingExact = false; snapshots = JSONArray(); mapPlot = null },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 label = { Text("Meeting ID") },
@@ -427,23 +495,11 @@ internal fun LocationIntelligenceCard(
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    item.optString("venue_label").ifBlank { item.optString("captured_at") },
+                    item.optTextOrNull("venue_label") ?: item.optString("captured_at"),
                     color = Muted,
                     style = androidx.compose.material3.MaterialTheme.typography.bodySmall
                 )
-                val latitude = if (item.isNull("latitude")) null else item.optDouble("latitude")
-                val longitude = if (item.isNull("longitude")) null else item.optDouble("longitude")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (latitude != null && longitude != null) {
-                        TextButton(onClick = {
-                            val uri = Uri.parse("geo:" + latitude + "," + longitude + "?q=" + latitude + "," + longitude)
-                            try {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-                            } catch (_: Exception) {
-                                status = "No map application is available on this device."
-                            }
-                        }) { Text("Open map") }
-                    }
                     TextButton(onClick = {
                         scope.launch {
                             try {
@@ -528,6 +584,7 @@ internal fun LocationIntelligenceCard(
                 }
             }
         }
+        mapPlot?.let { plot -> LocationMapPlotView(plot, onOpenMap = { latitude, longitude -> openMapApp(latitude, longitude) }) }
         if (globalEnabled) {
             OutlinedTextField(
                 value = searchQuery,
@@ -658,6 +715,12 @@ internal fun LocationIntelligenceCard(
                             try {
                                 val result = backend.deleteAllLocationData()
                                 snapshots = JSONArray()
+                                mapPlot = null
+                                venues = emptyList()
+                                venueSuggestions = emptyList()
+                                venueSuggestionsFor = null
+                                locationEvents = emptyList()
+                                eventBriefing = null
                                 searchResults = JSONArray()
                                 travelTimeline = JSONArray()
                                 briefing = null
@@ -676,6 +739,90 @@ internal fun LocationIntelligenceCard(
                 ) { Text("Delete all") }
             }
         }
+        VenueLibraryCard(
+            enabled = globalEnabled,
+            snapshotChoices = parseSnapshotChoices(snapshots),
+            venues = venues,
+            suggestions = venueSuggestions,
+            suggestionsFor = venueSuggestionsFor,
+            busy = busy,
+            onSave = { snapshotId, name ->
+                runGuarded("Unable to save the venue.") {
+                    backend.createLocationVenue(snapshotId, name)
+                    venues = parseLocationVenues(backend.loadLocationVenues())
+                    status = "Venue saved at approximate precision (about 110 m)."
+                }
+            },
+            onSuggest = { snapshotId ->
+                runGuarded("Unable to load venue suggestions.") {
+                    venueSuggestions = parseLocationVenueSuggestions(backend.suggestLocationVenues(snapshotId))
+                    venueSuggestionsFor = snapshotId
+                    status = if (venueSuggestions.isEmpty()) "No saved venue is near this snapshot."
+                        else "Nothing is applied until you tap Use."
+                }
+            },
+            onApply = { snapshotId, venueId ->
+                runGuarded("Unable to apply the venue.") {
+                    backend.applyLocationVenue(snapshotId, venueId)
+                    venueSuggestions = emptyList()
+                    venueSuggestionsFor = null
+                    snapshots = backend.loadMeetingLocationSnapshots(meetingId.trim())
+                    refreshMap()
+                    status = "Venue applied to this snapshot."
+                }
+            },
+            onDelete = { venue ->
+                runGuarded("Unable to delete the venue.") {
+                    backend.deleteLocationVenue(venue.id)
+                    venues = parseLocationVenues(backend.loadLocationVenues())
+                    status = "Venue deleted."
+                }
+            }
+        )
+        LocationEventsCard(
+            enabled = globalEnabled,
+            loadedMeetingId = meetingId.trim(),
+            events = locationEvents,
+            briefing = eventBriefing,
+            busy = busy,
+            onCreate = { name, kind, startsOn, endsOn, timezone, venueText ->
+                runGuarded("Unable to create the event.") {
+                    backend.createLocationEvent(name, kind, startsOn, endsOn, timezone, venueText)
+                    locationEvents = parseLocationEvents(backend.loadLocationEvents())
+                    status = "Event created. Attach meetings to it to build the briefing."
+                }
+            },
+            onAttach = { eventId ->
+                runGuarded("Unable to attach the meeting.") {
+                    backend.attachMeetingToLocationEvent(eventId, meetingId.trim())
+                    locationEvents = parseLocationEvents(backend.loadLocationEvents())
+                    eventBriefing = parseLocationEventBriefing(backend.getLocationEventBriefing(eventId))
+                    status = "Meeting attached. A meeting belongs to one event, so this moved it if it was in another."
+                }
+            },
+            onDetach = { eventId ->
+                runGuarded("This meeting is not attached to the selected event.") {
+                    backend.detachMeetingFromLocationEvent(eventId, meetingId.trim())
+                    locationEvents = parseLocationEvents(backend.loadLocationEvents())
+                    eventBriefing = parseLocationEventBriefing(backend.getLocationEventBriefing(eventId))
+                    status = "Meeting removed from the event. The meeting itself was not changed."
+                }
+            },
+            onShowBriefing = { eventId ->
+                runGuarded("Unable to load the event briefing.") {
+                    eventBriefing = parseLocationEventBriefing(backend.getLocationEventBriefing(eventId))
+                    status = "Loaded the event briefing. Only meetings you attached are included."
+                }
+            },
+            onDelete = { eventId ->
+                runGuarded("Unable to delete the event.") {
+                    backend.deleteLocationEvent(eventId)
+                    eventBriefing = null
+                    locationEvents = parseLocationEvents(backend.loadLocationEvents())
+                    status = "Event deleted. Meetings were not affected."
+                }
+            }
+        )
         Text(
             "Location records are separate from meeting content. Search, briefings and travel timeline use only consented snapshots and explicit account/project links. Travel distances are straight-line estimates, not routes.",
             color = Muted,

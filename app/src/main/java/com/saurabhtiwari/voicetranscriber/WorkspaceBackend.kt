@@ -560,7 +560,9 @@ class WorkspaceBackend(context: Context) {
         longitude: Double?,
         venueLabel: String?,
         source: String,
-        idempotencyKey: String = UUID.randomUUID().toString()
+        idempotencyKey: String = UUID.randomUUID().toString(),
+        // ISO-8601 instant when the location was captured. Required by the API for device-location snapshots.
+        capturedAt: String? = null
     ): JSONObject = authed { token ->
         val body = JSONObject()
             .put("boundary", boundary)
@@ -570,6 +572,7 @@ class WorkspaceBackend(context: Context) {
             .put("venue_label", venueLabel?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
             .put("source", source)
             .put("idempotency_key", idempotencyKey)
+        if (capturedAt != null) body.put("captured_at", capturedAt)
         requestJson(
             "POST",
             WorkspaceConfig.API_BASE_URL + "/api/v1/locations/meetings/${URLEncoder.encode(meetingId, "UTF-8")}/snapshots",
@@ -671,6 +674,120 @@ class WorkspaceBackend(context: Context) {
 
     suspend fun deleteAllLocationData(): JSONObject = authed { token ->
         requestJson("DELETE", WorkspaceConfig.API_BASE_URL + "/api/v1/locations", bearerToken = token)
+    }
+
+    // ---- Phase 6 completion: venues (P6-03), in-record map (P6-04), conference/offsite events (P6-08) ----
+
+    suspend fun getMeetingLocationMap(meetingId: String): JSONObject = authed { token ->
+        requestJson(
+            "GET",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/locations/meetings/${URLEncoder.encode(meetingId, "UTF-8")}/map",
+            bearerToken = token
+        )
+    }
+
+    suspend fun loadLocationVenues(): JSONArray = authed { token ->
+        val response = requestText("GET", WorkspaceConfig.API_BASE_URL + "/api/v1/locations/venues", bearerToken = token)
+        JSONArray(response.ifBlank { "[]" })
+    }
+
+    suspend fun createLocationVenue(snapshotId: String, name: String): JSONObject = authed { token ->
+        requestJson(
+            "POST",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/locations/venues",
+            bearerToken = token,
+            body = JSONObject().put("snapshot_id", snapshotId).put("name", name.trim())
+        )
+    }
+
+    suspend fun deleteLocationVenue(venueId: String) = authed { token ->
+        requestText(
+            "DELETE",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/locations/venues/${URLEncoder.encode(venueId, "UTF-8")}",
+            bearerToken = token
+        )
+        Unit
+    }
+
+    /** Suggestions list only the caller's own saved venues near the snapshot; nothing is applied. */
+    suspend fun suggestLocationVenues(snapshotId: String): JSONArray = authed { token ->
+        val response = requestText(
+            "GET",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/locations/snapshots/${URLEncoder.encode(snapshotId, "UTF-8")}/venue-suggestions",
+            bearerToken = token
+        )
+        JSONArray(response.ifBlank { "[]" })
+    }
+
+    suspend fun applyLocationVenue(snapshotId: String, venueId: String): JSONObject = authed { token ->
+        requestJson(
+            "PUT",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/locations/snapshots/${URLEncoder.encode(snapshotId, "UTF-8")}/venue",
+            bearerToken = token,
+            body = JSONObject().put("venue_id", venueId)
+        )
+    }
+
+    suspend fun loadLocationEvents(): JSONArray = authed { token ->
+        val response = requestText("GET", WorkspaceConfig.API_BASE_URL + "/api/v1/locations/events", bearerToken = token)
+        JSONArray(response.ifBlank { "[]" })
+    }
+
+    suspend fun createLocationEvent(
+        name: String,
+        kind: String,
+        startsOn: String,
+        endsOn: String,
+        timezone: String,
+        venueLabel: String?
+    ): JSONObject = authed { token ->
+        requestJson(
+            "POST",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/locations/events",
+            bearerToken = token,
+            body = JSONObject()
+                .put("name", name.trim())
+                .put("kind", kind)
+                .put("starts_on", startsOn.trim())
+                .put("ends_on", endsOn.trim())
+                .put("timezone", timezone.trim())
+                .put("venue_label", venueLabel?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
+        )
+    }
+
+    suspend fun attachMeetingToLocationEvent(eventId: String, meetingId: String) = authed { token ->
+        requestText(
+            "PUT",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/locations/events/${URLEncoder.encode(eventId, "UTF-8")}/meetings/${URLEncoder.encode(meetingId, "UTF-8")}",
+            bearerToken = token
+        )
+        Unit
+    }
+
+    suspend fun detachMeetingFromLocationEvent(eventId: String, meetingId: String) = authed { token ->
+        requestText(
+            "DELETE",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/locations/events/${URLEncoder.encode(eventId, "UTF-8")}/meetings/${URLEncoder.encode(meetingId, "UTF-8")}",
+            bearerToken = token
+        )
+        Unit
+    }
+
+    suspend fun deleteLocationEvent(eventId: String) = authed { token ->
+        requestText(
+            "DELETE",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/locations/events/${URLEncoder.encode(eventId, "UTF-8")}",
+            bearerToken = token
+        )
+        Unit
+    }
+
+    suspend fun getLocationEventBriefing(eventId: String): JSONObject = authed { token ->
+        requestJson(
+            "GET",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/locations/events/${URLEncoder.encode(eventId, "UTF-8")}/briefing",
+            bearerToken = token
+        )
     }
 
     /**
