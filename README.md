@@ -74,8 +74,8 @@ Configuration can be overridden with `-P<NAME>=...` or in `~/.gradle/gradle.prop
 | Property | Default | Purpose |
 | --- | --- | --- |
 | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` | shared project | Public client identifiers |
-| `API_BASE_URL` | M2 preview API | Backend used by debug builds |
-| `RELEASE_API_BASE_URL` | same as `API_BASE_URL` | Backend used by release builds. **Set this to the production API before publishing.** |
+| `API_BASE_URL` | `https://whisper-platform-api-saurabhtiwari.vercel.app` (Gradle default) | Backend used by debug builds; override with `-PAPI_BASE_URL=...` for local/test environments |
+| `RELEASE_API_BASE_URL` | same as `API_BASE_URL` unless overridden | Backend used by release builds; set and verify an explicitly approved production API endpoint before publishing. The configured hostname alone does not establish release approval or runtime health. |
 | `whisperAbis` | `arm64-v8a` | Native ABIs to build and package |
 
 Release builds are minified with R8. Signing reads `ANDROID_KEYSTORE_PATH`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` from the environment; without them the release APK is unsigned.
