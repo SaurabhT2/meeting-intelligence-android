@@ -58,7 +58,7 @@ jobs:
     # Samvad is the owner-controlled Windows runner with the local API 36 AVD.
     # Never execute PR code on this self-hosted machine. Run only on pushes to
     # the consolidated trusted branch.
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/feature/phase4-5-executive-memory-agents' || github.ref == 'refs/heads/feature/phase6-contextual-location-intelligence')
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/feature/phase1-6-consolidated' || github.ref == 'refs/heads/feature/phase4-5-executive-memory-agents' || github.ref == 'refs/heads/feature/phase6-contextual-location-intelligence')
     needs: build
     runs-on: [self-hosted, Windows, X64]
     timeout-minutes: 60
