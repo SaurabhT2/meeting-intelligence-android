@@ -51,10 +51,7 @@ internal enum class FailureKind { RETRYABLE, PERMANENT }
  */
 internal fun classifyFailure(error: Throwable): FailureKind = when (error) {
     is SessionExpiredException -> FailureKind.PERMANENT
-    is HttpException ->
-        if (error.code == 401 || error.code == 408 || error.code == 425 ||
-            error.code == 429 || error.code >= 500
-        ) FailureKind.RETRYABLE else FailureKind.PERMANENT
+    is HttpException -> if (error.retryable) FailureKind.RETRYABLE else FailureKind.PERMANENT
     is IOException -> FailureKind.RETRYABLE
     else -> FailureKind.PERMANENT
 }
