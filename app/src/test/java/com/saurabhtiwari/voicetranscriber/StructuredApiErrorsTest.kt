@@ -34,6 +34,17 @@ class StructuredApiErrorsTest {
     }
 
     @Test
+    fun explicitNonRetryableServerErrorOverridesStatusFallback() {
+        val error = HttpException.fromResponse(
+            503,
+            """{"error":{"code":"MAINTENANCE","message":"Maintenance","retryable":false}}"""
+        )
+
+        assertFalse(error.retryable)
+        assertEquals(FailureKind.PERMANENT, classifyFailure(error))
+    }
+
+    @Test
     fun doesNotExposeRawMalformedResponseBody() {
         val error = HttpException.fromResponse(502, "private upstream payload")
 
