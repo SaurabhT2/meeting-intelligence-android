@@ -490,12 +490,42 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         writeTextAtomically(recordingNotesFile(audio), json.toString())
     }
 
-    private suspend fun syncRecordingNotes(audio: File, meetingId: String) {
-        val notes = withContext(Dispatchers.IO) { loadRecordingNotes(audio) }
-        if (notes.isEmpty()) return
-        notes.forEach { note -> backend.createHumanNote(meetingId, note.body, note.startSeconds) }
-        withContext(Dispatchers.IO) { recordingNotesFile(audio).delete() }
+    private fun pendingJobNotesFile(jobId: String): File =
+        File(services.recordingsDir, "pending-$jobId.notes.json")
+
+    private suspend fun syncRecordingNotes(audio: File, meetingId: String) =
+        syncRecordingNotesFile(recordingNotesFile(audio), meetingId)
+
+    private suspend fun syncRecordingNotesFile(file: File, meetingId: String) {
+        var notes = withContext(Dispatchers.IO) {
+            val rows = runCatching { JSONArray(file.readText()) }.getOrNull() ?: JSONArray()
+            (0 until rows.length()).mapNotNull { index ->
+                rows.optJSONObject(index)?.let { row ->
+                    val body = row.optString("body").trim()
+                    val seconds = row.optDouble("start_seconds", Double.NaN)
+                    if (body.isBlank() || !seconds.isFinite() || seconds < 0) null
+                    else PendingRecordingNote(row.optString("id", UUID.randomUUID().toString()), seconds, body)
+                }
+            }
+        }
+        while (notes.isNotEmpty()) {
+            val note = notes.first()
+            backend.createHumanNote(meetingId, note.body, note.startSeconds)
+            notes = notes.drop(1)
+            withContext(Dispatchers.IO) {
+                if (notes.isEmpty()) file.delete()
+                else persistRecordingNotesTo(file, notes)
+            }
+        }
         recordingNotes = emptyList()
+    }
+
+    private fun persistRecordingNotesTo(file: File, notes: List<PendingRecordingNote>) {
+        val json = JSONArray()
+        notes.forEach { note ->
+            json.put(JSONObject().put("id", note.id).put("start_seconds", note.startSeconds).put("body", note.body))
+        }
+        writeTextAtomically(file, json.toString())
     }
 
     private fun onRecordingState(state: RecordingState) {
@@ -657,6 +687,16 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                     cloudStatus = "Uploading audio… " + (sent * 100L / total.coerceAtLeast(1L)) + "%"
                 }
                 cloudJob = job
+                if (existingFile != null) {
+                    withContext(Dispatchers.IO) {
+                        val sidecar = recordingNotesFile(existingFile)
+                        if (sidecar.isFile) {
+                            services.recordingsDir.mkdirs()
+                            sidecar.copyTo(pendingJobNotesFile(job.jobId), overwrite = true)
+                            sidecar.delete()
+                        }
+                    }
+                }
                 cloudStatus = "Upload complete. Waiting for the shared GPU worker…"
                 refreshHistory()
 
@@ -692,6 +732,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                 }
                 val meetingId = job.meetingId
                 if (job.status == "succeeded" && !meetingId.isNullOrBlank()) {
+                    syncRecordingNotesFile(pendingJobNotesFile(job.jobId), meetingId)
                     if (existingFile != null) syncRecordingNotes(existingFile, meetingId)
                     val meeting = backend.getMeeting(meetingId)
                     existingFile?.let { recorded ->
@@ -738,6 +779,23 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                 } catch (error: Exception) {
                     // Keep showing the last known recordings plus anything still only on this device.
                     historyError = describe(error, "Unable to refresh recordings.")
+                }
+                remoteItems.filter { it.status == "succeeded" && !it.meetingId.isNullOrBlank() }.forEach { item ->
+                    try { syncRecordingNotesFile(pendingJobNotesFile(item.id), item.meetingId!!) }
+                    catch (cancelled: CancellationException) { throw cancelled }
+                    catch (error: Exception) { errorMessage = describe(error, "Saved recording notes will retry on the next refresh.") }
+                }
+                val syncedLocal = withContext(Dispatchers.IO) { store.list(ownerId).filter { it.meetingId != null } }
+                syncedLocal.forEach { record ->
+                    val meetingId = record.meetingId ?: return@forEach
+                    val audio = withContext(Dispatchers.IO) {
+                        audioLinks.resolve(services.recordingsDir, listOf(AudioKeys.event(record.eventId)), record.title)
+                    }
+                    if (audio != null && recordingNotesFile(audio).isFile) {
+                        try { syncRecordingNotes(audio, meetingId) }
+                        catch (cancelled: CancellationException) { throw cancelled }
+                        catch (error: Exception) { errorMessage = describe(error, "Saved recording notes will retry on the next refresh.") }
+                    }
                 }
                 val localOnly = localOnlyItems()
                 deviceText = loadDeviceText()
