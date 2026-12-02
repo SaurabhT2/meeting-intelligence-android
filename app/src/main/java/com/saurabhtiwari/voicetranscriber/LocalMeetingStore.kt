@@ -14,7 +14,11 @@ data class LocalMeetingRecord(
     val startedAt: String,
     val endedAt: String,
     val language: String?,
-    val meetingId: String?
+    val meetingId: String?,
+    val recordingKey: String? = null,
+    val liveSessionId: String? = null,
+    val transcriptId: String? = null,
+    val liveSessionMarkerComplete: Boolean = false
 )
 
 /**
@@ -28,6 +32,8 @@ data class LocalMeetingRecord(
  */
 class LocalMeetingStore(private val directory: File) {
     private var cache: MutableList<LocalMeetingRecord>? = null
+    private val liveLinksFile = File(directory, "live_session_links.json")
+    private var liveLinks: MutableMap<String, String>? = null
 
     init {
         directory.mkdirs()
@@ -40,7 +46,8 @@ class LocalMeetingStore(private val directory: File) {
         transcript: String,
         startedAt: String,
         endedAt: String,
-        language: String?
+        language: String?,
+        recordingKey: String? = null
     ): LocalMeetingRecord {
         require(ownerId.isNotBlank()) { "A signed-in owner is required to save a local transcript." }
         val record = LocalMeetingRecord(
@@ -52,7 +59,9 @@ class LocalMeetingStore(private val directory: File) {
             startedAt = startedAt,
             endedAt = endedAt,
             language = language,
-            meetingId = null
+            meetingId = null,
+            recordingKey = recordingKey,
+            liveSessionId = recordingKey?.let { liveLinks()[it] }
         )
         val all = records() // load existing files first so the new one is not read back from disk
         write(record)
@@ -65,11 +74,11 @@ class LocalMeetingStore(private val directory: File) {
         records().filter { it.ownerId == ownerId }.sortedByDescending { it.createdAt }
 
     @Synchronized
-    fun markSynced(ownerId: String, eventId: String, meetingId: String) {
+    fun markSynced(ownerId: String, eventId: String, meetingId: String, transcriptId: String) {
         val all = records()
         val index = all.indexOfFirst { it.ownerId == ownerId && it.eventId == eventId }
         if (index < 0) return
-        val updated = all[index].copy(meetingId = meetingId)
+        val updated = all[index].copy(meetingId = meetingId, transcriptId = transcriptId)
         write(updated)
         all[index] = updated
     }
@@ -77,6 +86,35 @@ class LocalMeetingStore(private val directory: File) {
     @Synchronized
     fun pendingSync(ownerId: String): List<LocalMeetingRecord> =
         list(ownerId).filter { it.meetingId == null }.sortedBy { it.createdAt }
+
+    /** Persist the server session as soon as it exists, even if local transcription finishes later. */
+    @Synchronized
+    fun linkLiveSession(recordingKey: String, sessionId: String) {
+        if (recordingKey.isBlank() || sessionId.isBlank()) return
+        liveLinks()[recordingKey] = sessionId
+        writeLiveLinks()
+        val all = records()
+        all.indices.forEach { index ->
+            val record = all[index]
+            if (record.recordingKey == recordingKey && record.liveSessionId == null) {
+                val updated = record.copy(liveSessionId = sessionId)
+                write(updated)
+                all[index] = updated
+            }
+        }
+    }
+
+    @Synchronized
+    fun pendingLiveSessionMarkers(ownerId: String): List<LocalMeetingRecord> =
+        list(ownerId).filter {
+            it.meetingId != null && it.transcriptId != null &&
+                it.liveSessionId != null && !it.liveSessionMarkerComplete
+        }
+
+    @Synchronized
+    fun markLiveSessionMarkerComplete(ownerId: String, eventId: String) {
+        replace(ownerId, eventId) { it.copy(liveSessionMarkerComplete = true) }
+    }
 
     @Synchronized
     fun find(ownerId: String, eventId: String): LocalMeetingRecord? =
@@ -130,6 +168,25 @@ class LocalMeetingStore(private val directory: File) {
         return true
     }
 
+    private fun liveLinks(): MutableMap<String, String> {
+        liveLinks?.let { return it }
+        val json = runCatching { JSONObject(liveLinksFile.readText()) }.getOrNull()
+        val loaded = mutableMapOf<String, String>()
+        if (json != null) {
+            json.keys().forEach { key ->
+                json.optString(key).takeIf { it.isNotBlank() }?.let { loaded[key] = it }
+            }
+        }
+        liveLinks = loaded
+        return loaded
+    }
+
+    private fun writeLiveLinks() {
+        val json = JSONObject()
+        liveLinks().forEach { (key, value) -> json.put(key, value) }
+        writeTextAtomically(liveLinksFile, json.toString())
+    }
+
     private fun records(): MutableList<LocalMeetingRecord> {
         cache?.let { return it }
         val loaded = directory.listFiles { file -> file.isFile && file.extension == "json" }
@@ -156,7 +213,11 @@ class LocalMeetingStore(private val directory: File) {
         startedAt = json.optString("started_at"),
         endedAt = json.optString("ended_at"),
         language = json.optNullableString("language"),
-        meetingId = json.optNullableString("meeting_id")
+        meetingId = json.optNullableString("meeting_id"),
+        recordingKey = json.optNullableString("recording_key"),
+        liveSessionId = json.optNullableString("live_session_id"),
+        transcriptId = json.optNullableString("transcript_id"),
+        liveSessionMarkerComplete = json.optBoolean("live_session_marker_complete", false)
     )
 
     private fun write(record: LocalMeetingRecord) {
@@ -170,6 +231,10 @@ class LocalMeetingStore(private val directory: File) {
             .put("ended_at", record.endedAt)
             .put("language", record.language ?: JSONObject.NULL)
             .put("meeting_id", record.meetingId ?: JSONObject.NULL)
+            .put("recording_key", record.recordingKey ?: JSONObject.NULL)
+            .put("live_session_id", record.liveSessionId ?: JSONObject.NULL)
+            .put("transcript_id", record.transcriptId ?: JSONObject.NULL)
+            .put("live_session_marker_complete", record.liveSessionMarkerComplete)
         writeTextAtomically(File(directory, record.eventId + ".json"), json.toString())
     }
 }
