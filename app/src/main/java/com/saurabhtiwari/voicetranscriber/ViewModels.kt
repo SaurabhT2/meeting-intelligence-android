@@ -609,7 +609,8 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
             ownerId = ownerId,
             title = selectedName.ifBlank { "Local recording" },
             startedAt = selectedStartedAt,
-            language = if (language == "auto") null else language
+            language = if (language == "auto") null else language,
+            recordingKey = selectedFile?.absolutePath
         )
     }
 
