@@ -313,8 +313,12 @@ internal fun HistoryFilterControls(
                         onValueChange = { next ->
                             fromDraft = next.take(10)
                             val parsed = runCatching { fromDraft.takeIf(String::isNotBlank)?.let(LocalDate::parse) }.getOrNull()
-                            val end = runCatching { toDraft.takeIf(String::isNotBlank)?.let(java.time.LocalDate::parse) }.getOrNull()
-                            if (parsed == null || end == null || !parsed.isAfter(end)) onChange(criteria.copy(from = parsed))
+                            val end = runCatching { toDraft.takeIf(String::isNotBlank)?.let(LocalDate::parse) }.getOrNull()
+                            val fromValid = fromDraft.isBlank() || parsed != null
+                            val toValid = toDraft.isBlank() || end != null
+                            if (fromValid && toValid && (parsed == null || end == null || !parsed.isAfter(end))) {
+                                onChange(criteria.copy(from = parsed))
+                            }
                         },
                         modifier = Modifier.weight(1f),
                         singleLine = true,
@@ -324,9 +328,13 @@ internal fun HistoryFilterControls(
                         value = toDraft,
                         onValueChange = { next ->
                             toDraft = next.take(10)
-                            val start = runCatching { fromDraft.takeIf(String::isNotBlank)?.let(java.time.LocalDate::parse) }.getOrNull()
-                            val parsed = runCatching { toDraft.takeIf(String::isNotBlank)?.let(java.time.LocalDate::parse) }.getOrNull()
-                            if (parsed == null || start == null || !start.isAfter(parsed)) onChange(criteria.copy(to = parsed))
+                            val start = runCatching { fromDraft.takeIf(String::isNotBlank)?.let(LocalDate::parse) }.getOrNull()
+                            val parsed = runCatching { toDraft.takeIf(String::isNotBlank)?.let(LocalDate::parse) }.getOrNull()
+                            val fromValid = fromDraft.isBlank() || start != null
+                            val toValid = toDraft.isBlank() || parsed != null
+                            if (fromValid && toValid && (parsed == null || start == null || !start.isAfter(parsed))) {
+                                onChange(criteria.copy(to = parsed))
+                            }
                         },
                         modifier = Modifier.weight(1f),
                         singleLine = true,
