@@ -41,7 +41,7 @@ class SyncCoordinator(
         var permanent = 0
         for (record in pending) {
             try {
-                val meetingId = backend.syncOfflineTranscript(
+                val syncedTranscript = backend.syncOfflineTranscript(
                     eventId = record.eventId,
                     title = record.title,
                     startedAt = record.startedAt,
@@ -49,7 +49,14 @@ class SyncCoordinator(
                     transcript = record.transcript,
                     language = record.language
                 )
-                withContext(Dispatchers.IO) { store.markSynced(ownerId, record.eventId, meetingId) }
+                withContext(Dispatchers.IO) {
+                    store.markSynced(
+                        ownerId,
+                        record.eventId,
+                        syncedTranscript.meetingId,
+                        syncedTranscript.transcriptId
+                    )
+                }
                 synced++
             } catch (error: CancellationException) {
                 throw error
@@ -58,6 +65,27 @@ class SyncCoordinator(
                 if (kind == FailureKind.RETRYABLE) retryable++ else permanent++
                 // No point waiting on one timeout per record when the device is offline,
                 // and no point continuing once the session is gone.
+                if (error is SessionExpiredException || (kind == FailureKind.RETRYABLE && error !is HttpException)) break
+            }
+        }
+        val markerRecords = withContext(Dispatchers.IO) { store.pendingLiveSessionMarkers(ownerId) }
+        for (record in markerRecords) {
+            try {
+                backend.markLiveSessionFinalTranscript(
+                    meetingId = checkNotNull(record.meetingId),
+                    sessionId = checkNotNull(record.liveSessionId),
+                    transcriptId = checkNotNull(record.transcriptId)
+                )
+                withContext(Dispatchers.IO) {
+                    store.markLiveSessionMarkerComplete(ownerId, record.eventId)
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                val sessionStillClosing =
+                    error is HttpException && error.apiCode == "LIVE_SESSION_NOT_CLOSED"
+                val kind = if (sessionStillClosing) FailureKind.RETRYABLE else classifyFailure(error)
+                if (kind == FailureKind.RETRYABLE) retryable++ else permanent++
                 if (error is SessionExpiredException || (kind == FailureKind.RETRYABLE && error !is HttpException)) break
             }
         }

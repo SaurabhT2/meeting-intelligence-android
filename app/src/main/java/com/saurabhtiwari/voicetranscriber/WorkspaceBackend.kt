@@ -193,6 +193,8 @@ data class WorkspaceFeatureFlags(
  * session is only discarded when the auth server explicitly rejects the refresh token, never
  * because the device happens to be offline.
  */
+data class OfflineTranscriptSyncResult(val meetingId: String, val transcriptId: String)
+
 class WorkspaceBackend(context: Context) {
     private val appContext = context.applicationContext
     private val sessionStore = SecureSessionStore(appContext)
@@ -1478,7 +1480,7 @@ class WorkspaceBackend(context: Context) {
         endedAt: String,
         transcript: String,
         language: String?
-    ): String {
+    ): OfflineTranscriptSyncResult {
         val deviceId = devicePreferences.getString("device_id", null) ?: UUID.randomUUID().toString().also {
             devicePreferences.edit().putString("device_id", it).apply()
         }
@@ -1491,9 +1493,30 @@ class WorkspaceBackend(context: Context) {
             .put("transcript", transcript)
             .put("language", language ?: JSONObject.NULL)
             .put("model", WhisperModelManager.MODEL_ID)
-        return authed { token ->
+        val response = authed { token ->
             requestJson("POST", WorkspaceConfig.API_BASE_URL + "/api/v1/meetings/sync", bearerToken = token, body = body)
-        }.getString("meeting_id")
+        }
+        return OfflineTranscriptSyncResult(
+            meetingId = response.getString("meeting_id"),
+            transcriptId = response.getString("transcript_id")
+        )
+    }
+
+    suspend fun markLiveSessionFinalTranscript(
+        meetingId: String,
+        sessionId: String,
+        transcriptId: String
+    ) {
+        val body = JSONObject().put("transcript_id", transcriptId)
+        authed { token ->
+            requestJson(
+                "POST",
+                WorkspaceConfig.API_BASE_URL +
+                    "/api/v1/meetings/$meetingId/live-sessions/$sessionId/final-transcript",
+                bearerToken = token,
+                body = body
+            )
+        }
     }
 
     suspend fun loadNotesTemplates(): List<WorkspaceNotesTemplate> = authed { token ->

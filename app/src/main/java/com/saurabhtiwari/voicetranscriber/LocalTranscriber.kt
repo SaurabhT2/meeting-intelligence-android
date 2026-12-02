@@ -113,14 +113,21 @@ class LocalTranscriber(context: Context, private val store: LocalMeetingStore) {
         scope.launch { try { loaded.release() } catch (_: Exception) { } }
     }
 
-    fun start(uri: Uri, ownerId: String, title: String, startedAt: String, language: String?) {
+    fun start(
+        uri: Uri,
+        ownerId: String,
+        title: String,
+        startedAt: String,
+        language: String?,
+        recordingKey: String? = null
+    ) {
         val engine = whisper ?: return
         if (isRunning || _state.value.running) return
         _state.value = TranscriptionState(running = true, status = "Preparing audio…")
         KeepAlive.acquire(appContext, "Transcribing on this device")
         job = scope.launch {
             try {
-                transcribe(engine, uri, ownerId, title, startedAt, language)
+                transcribe(engine, uri, ownerId, title, startedAt, language, recordingKey)
             } catch (error: CancellationException) {
                 _state.update { it.copy(status = "Transcription cancelled.") }
                 throw error
@@ -152,7 +159,8 @@ class LocalTranscriber(context: Context, private val store: LocalMeetingStore) {
         ownerId: String,
         title: String,
         startedAt: String,
-        language: String?
+        language: String?,
+        recordingKey: String?
     ) {
         val output = StringBuilder()
         var section = 0
@@ -199,7 +207,8 @@ class LocalTranscriber(context: Context, private val store: LocalMeetingStore) {
                 transcript = transcriptText,
                 startedAt = startedAt,
                 endedAt = Instant.now().toString(),
-                language = language
+                language = language,
+                recordingKey = recordingKey
             )
         }
         _state.update { it.copy(status = "Saved on this device. Syncing transcript to your workspace…", progress = 1f) }
