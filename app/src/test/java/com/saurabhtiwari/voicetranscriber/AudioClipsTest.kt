@@ -55,7 +55,7 @@ class AudioClipsTest {
     fun corruptOrMissingSidecarYieldsEmptyEdits() {
         assertEquals(AudioEdits(), AudioEdits.fromJson(null))
         assertEquals(AudioEdits(), AudioEdits.fromJson("{not json"))
-        val partial = AudioEdits.fromJson("""{"trim":{"startMs":9,"endMs":3},"clips":[{"id":"x","startMs":5,"endMs":1},{"id":"ok","startMs":1,"endMs":2}]}""")
+        val partial = AudioEdits.fromJson("""{"trim":{"startMs":9,"endMs":3},"clips":[{"id":"x","startMs":5,"endMs":1},{"id":"ok","label":"Valid clip","startMs":1,"endMs":2}]}""")
         assertNull(partial.trim)
         assertEquals(listOf("ok"), partial.clips.map { it.id })
     }
