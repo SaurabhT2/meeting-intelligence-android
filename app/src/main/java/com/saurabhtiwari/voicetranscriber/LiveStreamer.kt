@@ -78,7 +78,7 @@ class LiveStreamer(
     fun bindRecording(recordingKey: String) {
         val run = current ?: return
         run.recordingKey = recordingKey
-        run.serverId?.let { onSessionCreated(recordingKey, it) }
+        run.serverId?.let { persistSessionLink(run, it) }
     }
 
     /** Called from the capture thread for every finished chunk. */
@@ -119,9 +119,7 @@ class LiveStreamer(
                 if (cancelled(run)) return
                 try {
                     run.serverId = backend.createLiveSession(run.language)
-                    run.serverId?.let { sessionId ->
-                        run.recordingKey?.let { key -> onSessionCreated(key, sessionId) }
-                    }
+                    run.serverId?.let { sessionId -> persistSessionLink(run, sessionId) }
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: SessionExpiredException) {
@@ -185,6 +183,16 @@ class LiveStreamer(
             if (current === run) {
                 _state.update { it.copy(active = false, pendingChunks = 0, status = "") }
             }
+        }
+    }
+
+    private fun persistSessionLink(run: Run, sessionId: String) {
+        val key = run.recordingKey ?: return
+        try {
+            onSessionCreated(key, sessionId)
+        } catch (_: Exception) {
+            // Streaming must continue; without a durable link, retention fails closed.
+            publish(run, "Live transcript is running; retention link will need recovery.")
         }
     }
 
