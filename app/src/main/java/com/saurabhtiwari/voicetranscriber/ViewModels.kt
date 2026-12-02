@@ -1537,6 +1537,20 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         }
     }
 
+    fun deleteMeetingBookmark(markId: String) {
+        val meetingId = currentMeeting?.meetingId ?: return
+        viewModelScope.launch {
+            try {
+                backend.deleteMeetingMark(meetingId, markId)
+                meetingMarks = meetingMarks.filterNot { it.id == markId }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                errorMessage = describe(error, "Bookmark could not be deleted.")
+            }
+        }
+    }
+
     fun addHumanNote(body: String) {
         val meetingId = currentMeeting?.meetingId ?: return
         if (body.isBlank()) return
