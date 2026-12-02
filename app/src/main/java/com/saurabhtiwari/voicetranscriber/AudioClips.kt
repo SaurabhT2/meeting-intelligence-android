@@ -29,6 +29,7 @@ data class TrimSpec(val startMs: Int, val endMs: Int) {
 data class AudioClip(val id: String, val label: String, val startMs: Int, val endMs: Int) {
     init {
         require(id.isNotBlank()) { "Clip id is required." }
+        require(label.isNotBlank() && label.length <= 160) { "Clip label must contain 1–160 characters." }
         require(startMs >= 0 && endMs > startMs) { "Clip end must be after clip start." }
     }
 
