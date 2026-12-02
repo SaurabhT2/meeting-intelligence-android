@@ -69,6 +69,27 @@ class AudioClipsTest {
     }
 
     @Test
+    fun namedHighlightsPersistAndReplaceByIdWithoutChangingTrim() {
+        val original = AudioEdits(trim = TrimSpec(0, 12_000))
+        val first = AudioClip("a", "Decision", 2_000, 5_000)
+        val second = AudioClip("b", "Action item", 6_000, 9_000)
+        val edits = original.withClip(first).withClip(second)
+        val decoded = AudioEdits.fromJson(edits.toJson())
+        assertEquals(original.trim, decoded.trim)
+        assertEquals(listOf("Decision", "Action item"), decoded.clips.map { it.label })
+        val renamed = decoded.withClip(first.copy(label = "Final decision"))
+        assertEquals(2, renamed.clips.size)
+        assertEquals("Final decision", renamed.clips.first().label)
+        assertEquals(listOf("b"), renamed.withoutClip("a").clips.map { it.id })
+    }
+
+    @Test
+    fun namedClipRequiresAValidLabelAndPositiveRange() {
+        assertThrows(IllegalArgumentException::class.java) { AudioClip("a", "", 0, 100) }
+        assertThrows(IllegalArgumentException::class.java) { AudioClip("a", "Intro", 100, 100) }
+    }
+
+    @Test
     fun sidecarIsDerivedFromTheAudioFileName() {
         val audio = java.io.File("/tmp/x/rec.m4a")
         assertEquals("rec.m4a.edits.json", AudioEdits.sidecarFor(audio).name)
