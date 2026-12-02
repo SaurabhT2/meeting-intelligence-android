@@ -262,7 +262,10 @@ internal class HistoryTools(
     val onSkipSilenceChange: (Boolean) -> Unit = {},
     val onTrimChange: (TrimSpec?) -> Unit = {},
     val onSaveClip: (Uri) -> Unit = {},
-    val audioClipStatus: String = ""
+    val audioClipStatus: String = "",
+    val savedAudioClips: List<AudioClip> = emptyList(),
+    val onSaveNamedClip: (String) -> Unit = {},
+    val onDeleteNamedClip: (String) -> Unit = {}
 )
 
 private val DangerRed = Color(0xFFB33C46)
@@ -433,12 +436,17 @@ internal fun PlayerBar(
     onSkipSilenceChange: (Boolean) -> Unit = {},
     onTrimChange: (TrimSpec?) -> Unit = {},
     onSaveClip: ((Uri) -> Unit)? = null,
-    clipStatus: String = ""
+    clipStatus: String = "",
+    savedClips: List<AudioClip> = emptyList(),
+    onSaveNamedClip: (String) -> Unit = {},
+    onDeleteNamedClip: (String) -> Unit = {}
 ) {
     if (state.error.isNotEmpty() || !state.loaded) {
         PlayerTransportRow(state, onToggle, onSeekMs, onSpeedChange)
         return
     }
+    var showNamedClipDialog by remember { mutableStateOf(false) }
+    var namedClipTitle by remember { mutableStateOf("") }
     val clipSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/wav")) { uri ->
         if (uri != null) onSaveClip?.invoke(uri)
     }
@@ -474,7 +482,43 @@ internal fun PlayerBar(
                 if (onSaveClip != null) {
                     TextButton(onClick = { clipSaver.launch("clip.wav") }) { Text("Save clip") }
                 }
+                TextButton(onClick = { namedClipTitle = ""; showNamedClipDialog = true }) { Text("Name highlight") }
             }
+        }
+        if (savedClips.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Saved highlights", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                savedClips.forEach { clip ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${clip.label} · ${clock(clip.startMs)}–${clock(clip.endMs)}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        if (onSaveClip != null) {
+                            TextButton(onClick = { clipSaver.launch(clip.label.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".wav") }) { Text("Export") }
+                        }
+                        TextButton(onClick = { onDeleteNamedClip(clip.id) }) { Text("Remove") }
+                    }
+                }
+            }
+        }
+        if (showNamedClipDialog) {
+            AlertDialog(
+                onDismissRequest = { showNamedClipDialog = false },
+                title = { Text("Name this highlight") },
+                text = {
+                    OutlinedTextField(
+                        value = namedClipTitle,
+                        onValueChange = { namedClipTitle = it.take(160) },
+                        label = { Text("Highlight name") },
+                        singleLine = true
+                    )
+                },
+                confirmButton = {
+                    TextButton(enabled = namedClipTitle.isNotBlank(), onClick = {
+                        onSaveNamedClip(namedClipTitle)
+                        showNamedClipDialog = false
+                    }) { Text("Save highlight") }
+                },
+                dismissButton = { TextButton(onClick = { showNamedClipDialog = false }) { Text("Cancel") } }
+            )
         }
         if (clipStatus.isNotEmpty()) {
             Text(clipStatus, color = Muted, style = MaterialTheme.typography.labelSmall)
