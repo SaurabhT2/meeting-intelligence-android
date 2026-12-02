@@ -99,6 +99,8 @@ class LocalMeetingStore(private val directory: File) {
     @Synchronized
     fun linkLiveSession(recordingKey: String, sessionId: String) {
         if (recordingKey.isBlank() || sessionId.isBlank()) return
+        val existingSessionId = liveLinks()[recordingKey]
+        if (existingSessionId != null && existingSessionId != sessionId) return
         liveLinks()[recordingKey] = sessionId
         writeLiveLinks()
         val all = records()
@@ -158,6 +160,10 @@ class LocalMeetingStore(private val directory: File) {
         val index = all.indexOfFirst { it.ownerId == ownerId && it.eventId == eventId }
         if (index < 0) return false
         File(directory, eventId + ".json").delete()
+        all[index].recordingKey?.let { key ->
+            liveLinks().remove(key)
+            writeLiveLinks()
+        }
         all.removeAt(index)
         return true
     }
