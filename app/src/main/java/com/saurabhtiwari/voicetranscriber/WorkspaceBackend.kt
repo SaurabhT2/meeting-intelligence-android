@@ -195,7 +195,7 @@ data class WorkspaceFeatureFlags(
  */
 data class OfflineTranscriptSyncResult(val meetingId: String, val transcriptId: String)
 
-class WorkspaceBackend(context: Context) {
+class WorkspaceBackend(context: Context) : OfflineTranscriptSyncBackend {
     private val appContext = context.applicationContext
     private val sessionStore = SecureSessionStore(appContext)
     private val pkceStore = PkceVerifierStore(appContext)
@@ -217,7 +217,7 @@ class WorkspaceBackend(context: Context) {
     private val publicHeaders get() = mapOf("apikey" to WorkspaceConfig.SUPABASE_PUBLISHABLE_KEY)
 
     /** The saved user id without touching the network, or null when signed out. */
-    suspend fun savedUserId(): String? = sessions.active()?.userId
+    override suspend fun savedUserId(): String? = sessions.active()?.userId
 
     suspend fun sendMagicLink(email: String) = withContext(Dispatchers.IO) {
         val pkce = Pkce.generate()
@@ -1473,7 +1473,7 @@ class WorkspaceBackend(context: Context) {
     private fun rowCount(responseText: String): Int =
         if (responseText.isBlank()) 0 else JSONArray(responseText).length()
 
-    suspend fun syncOfflineTranscript(
+    override suspend fun syncOfflineTranscript(
         eventId: String,
         title: String,
         startedAt: String,
@@ -1502,7 +1502,7 @@ class WorkspaceBackend(context: Context) {
         )
     }
 
-    suspend fun markLiveSessionFinalTranscript(
+    override suspend fun markLiveSessionFinalTranscript(
         meetingId: String,
         sessionId: String,
         transcriptId: String
