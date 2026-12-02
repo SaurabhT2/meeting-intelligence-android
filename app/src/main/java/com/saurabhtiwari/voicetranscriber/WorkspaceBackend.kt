@@ -940,6 +940,81 @@ class WorkspaceBackend(context: Context) {
         }
     }
 
+    suspend fun createMeetingAudioClip(meetingId: String, clip: AudioClip, file: File): AudioClip {
+        require(file.isFile && file.length() > 0L) { "The generated audio clip is empty or unavailable." }
+        require(file.length() <= 50L * 1024L * 1024L) { "This workspace accepts audio clips up to 50 MiB." }
+        val session = authed { token ->
+            requestJson(
+                "POST",
+                WorkspaceConfig.API_BASE_URL + "/api/v1/library/meetings/$meetingId/clips",
+                bearerToken = token,
+                body = JSONObject()
+                    .put("label", clip.label)
+                    .put("start_ms", clip.startMs)
+                    .put("end_ms", clip.endMs)
+                    .put("content_type", "audio/wav")
+            )
+        }
+        val uploadUrl = session.getString("upload_url")
+        authed { token -> uploadSignedFile(uploadUrl, file, "audio/wav", token) { _, _ -> } }
+        return authed { token ->
+            requestJson(
+                "POST",
+                WorkspaceConfig.API_BASE_URL + "/api/v1/library/meetings/$meetingId/clips/${clip.id}/complete",
+                bearerToken = token,
+                body = JSONObject()
+            ).toWorkspaceAudioClip()
+        }
+    }
+
+    suspend fun loadMeetingAudioClips(meetingId: String): List<AudioClip> {
+        val response = authed { token ->
+            requestText(
+                "GET",
+                WorkspaceConfig.API_BASE_URL + "/api/v1/library/meetings/$meetingId/clips",
+                bearerToken = token
+            )
+        }
+        val rows = JSONArray(response.ifBlank { "[]" })
+        return (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.toWorkspaceAudioClip() }
+    }
+
+    suspend fun getMeetingAudioClipShareUrl(meetingId: String, clipId: String): String {
+        val response = authed { token ->
+            requestText(
+                "GET",
+                WorkspaceConfig.API_BASE_URL + "/api/v1/library/meetings/$meetingId/clips",
+                bearerToken = token
+            )
+        }
+        val rows = JSONArray(response.ifBlank { "[]" })
+        for (index in 0 until rows.length()) {
+            val row = rows.optJSONObject(index) ?: continue
+            if (row.optString("id") == clipId) {
+                return row.optString("download_url").takeIf { it.isNotBlank() }
+                    ?: throw IOException("This highlight has not finished uploading.")
+            }
+        }
+        throw IOException("The shared highlight could not be found.")
+    }
+
+    suspend fun deleteMeetingAudioClip(meetingId: String, clipId: String) {
+        authed { token ->
+            requestText(
+                "DELETE",
+                WorkspaceConfig.API_BASE_URL + "/api/v1/library/meetings/$meetingId/clips/$clipId",
+                bearerToken = token
+            )
+        }
+    }
+
+    private fun JSONObject.toWorkspaceAudioClip() = AudioClip(
+        id = getString("id"),
+        label = getString("label"),
+        startMs = getInt("start_ms"),
+        endMs = getInt("end_ms")
+    )
+
     suspend fun getMeetingAudioDownload(meetingId: String): JSONObject = authed { token ->
         requestJson(
             "GET",
