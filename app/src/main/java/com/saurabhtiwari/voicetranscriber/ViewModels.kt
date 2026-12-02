@@ -20,11 +20,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
+import java.util.UUID
 
 enum class WorkspaceTab { OVERVIEW, TRANSCRIBE, HISTORY, ACTIONS, MEMORY, LOCATION, ASK }
 enum class TranscriptionMode { LOCAL, SHARED_GPU }
@@ -265,6 +267,9 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
 
     var recordingError by mutableStateOf("")
         private set
+    var recordingNotes by mutableStateOf(emptyList<PendingRecordingNote>())
+        private set
+    var recordingNoteDraft by mutableStateOf("")
     var selectedMode by mutableStateOf(TranscriptionMode.LOCAL)
     var language by mutableStateOf("auto")
     var languageExpanded by mutableStateOf(false)
@@ -441,6 +446,58 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         recordingError = message
     }
 
+    fun addRecordingNote() {
+        val clean = recordingNoteDraft.trim()
+        val state = RecordingController.state.value
+        val file = state.file
+        if (clean.isEmpty() || file == null || !state.active) return
+        val seconds = state.elapsedAt(SystemClock.elapsedRealtime()).coerceAtLeast(0L) / 1000.0
+        val note = PendingRecordingNote(UUID.randomUUID().toString(), seconds, clean)
+        val updated = recordingNotes + note
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { persistRecordingNotes(file, updated) }
+                recordingNotes = updated
+                recordingNoteDraft = ""
+            } catch (error: Exception) {
+                errorMessage = describe(error, "The note could not be saved on this device.")
+            }
+        }
+    }
+
+    private fun recordingNotesFile(audio: File): File = File(audio.parentFile, audio.name + ".notes.json")
+
+    private fun loadRecordingNotes(audio: File): List<PendingRecordingNote> {
+        val rows = runCatching { JSONArray(recordingNotesFile(audio).readText()) }.getOrNull() ?: return emptyList()
+        return (0 until rows.length()).mapNotNull { index ->
+            rows.optJSONObject(index)?.let { row ->
+                val body = row.optString("body").trim()
+                val seconds = row.optDouble("start_seconds", Double.NaN)
+                if (body.isBlank() || !seconds.isFinite() || seconds < 0) null
+                else PendingRecordingNote(row.optString("id", UUID.randomUUID().toString()), seconds, body)
+            }
+        }
+    }
+
+    private fun persistRecordingNotes(audio: File, notes: List<PendingRecordingNote>) {
+        val json = JSONArray()
+        notes.forEach { note ->
+            json.put(JSONObject()
+                .put("id", note.id)
+                .put("start_seconds", note.startSeconds)
+                .put("body", note.body))
+        }
+        writeTextAtomically(recordingNotesFile(audio), json.toString())
+    }
+
+    private suspend fun syncRecordingNotes(audio: File, meetingId: String) {
+        val notes = withContext(Dispatchers.IO) { loadRecordingNotes(audio) }
+        if (notes.isEmpty()) return
+        notes.forEach { note -> backend.createHumanNote(meetingId, note.body, note.startSeconds) }
+        withContext(Dispatchers.IO) { recordingNotesFile(audio).delete() }
+        recordingNotes = emptyList()
+    }
+
     private fun onRecordingState(state: RecordingState) {
         if (state.error.isNotBlank()) {
             recordingError = state.error
@@ -450,6 +507,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         val active = state.file
         if (state.active && active != null && selectedFile != active) {
             selectRecording(active, "Recording in progress.")
+            recordingNotes = loadRecordingNotes(active)
         }
         RecordingController.takeCompleted()?.let { finished ->
             selectRecording(finished, "Recording saved on this device. Choose Local or Shared GPU.")
@@ -541,6 +599,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                     store.list(ownerId).firstOrNull { it.eventId == record.eventId }?.meetingId
                 }
                 if (meetingId != null) {
+                    if (audio != null) syncRecordingNotes(audio, meetingId)
                     val meeting = backend.getMeeting(meetingId)
                     if (audio != null) {
                         withContext(Dispatchers.IO) { audioLinks.link(AudioKeys.meeting(meetingId), audio.name) }
@@ -633,6 +692,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                 }
                 val meetingId = job.meetingId
                 if (job.status == "succeeded" && !meetingId.isNullOrBlank()) {
+                    if (existingFile != null) syncRecordingNotes(existingFile, meetingId)
                     val meeting = backend.getMeeting(meetingId)
                     existingFile?.let { recorded ->
                         withContext(Dispatchers.IO) { audioLinks.link(AudioKeys.meeting(meetingId), recorded.name) }
