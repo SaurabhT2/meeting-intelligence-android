@@ -1176,6 +1176,16 @@ class WorkspaceBackend(context: Context) {
         ).toWorkspaceMeetingMark()
     }
 
+    suspend fun deleteMeetingMark(meetingId: String, markId: String) {
+        authed { token ->
+            requestText(
+                "DELETE",
+                WorkspaceConfig.API_BASE_URL + "/api/v1/library/meetings/$meetingId/marks/$markId",
+                bearerToken = token
+            )
+        }
+    }
+
     suspend fun loadHumanNotes(meetingId: String): List<WorkspaceHumanNote> {
         val response = authed { token ->
             requestText(

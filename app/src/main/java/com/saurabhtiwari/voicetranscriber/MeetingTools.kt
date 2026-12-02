@@ -153,6 +153,7 @@ internal fun MeetingAnnotations(
     marks: List<WorkspaceMeetingMark>,
     notes: List<WorkspaceHumanNote>,
     onAddBookmark: () -> Unit,
+    onDeleteBookmark: (String) -> Unit,
     onAddHumanNote: (String) -> Unit,
     onPlayFrom: (Double) -> Unit
 ) {
@@ -164,11 +165,17 @@ internal fun MeetingAnnotations(
             TextButton(onClick = { showNoteDialog = true }) { Text("Add note") }
         }
         marks.forEach { mark ->
-            TextButton(
-                onClick = { onPlayFrom(mark.startSeconds) },
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-            ) {
-                Text("${clock((mark.startSeconds * 1000).toInt())} · ${mark.label ?: "Bookmark"}")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(
+                    onClick = { onPlayFrom(mark.startSeconds) },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("${clock((mark.startSeconds * 1000).toInt())} · ${mark.label ?: "Bookmark"}")
+                }
+                IconButton(onClick = { onDeleteBookmark(mark.id) }) {
+                    Icon(Icons.Default.Delete, contentDescription = "Delete bookmark", tint = Muted)
+                }
             }
         }
         notes.forEach { note ->
@@ -248,6 +255,7 @@ internal class HistoryTools(
     val onCreateTag: (String) -> Unit,
     val onToggleTag: (WorkspaceTag) -> Unit,
     val onAddBookmark: () -> Unit,
+    val onDeleteBookmark: (String) -> Unit,
     val onAddHumanNote: (String) -> Unit,
     val speakerAliases: Map<String, String>,
     val onRenameSpeaker: (speakerId: String, name: String) -> Unit,

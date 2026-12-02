@@ -672,6 +672,10 @@ private fun MeetingWorkspaceScreen(
                         isPaused = recording.paused,
                         elapsedRecordingMs = elapsedRecordingMs,
                         recordingError = vm.recordingError,
+                        recordingNotes = vm.recordingNotes,
+                        recordingNoteDraft = vm.recordingNoteDraft,
+                        onRecordingNoteDraftChange = { vm.recordingNoteDraft = it },
+                        onAddRecordingNote = vm::addRecordingNote,
                         liveEnabled = vm.liveTranscript,
                         onLiveChange = { vm.liveTranscript = it },
                         liveLines = live.lines,
@@ -788,6 +792,7 @@ private fun MeetingWorkspaceScreen(
                         onCreateTag = vm::createTag,
                         onToggleTag = vm::toggleMeetingTag,
                         onAddBookmark = vm::addCurrentBookmark,
+                        onDeleteBookmark = vm::deleteMeetingBookmark,
                         onAddHumanNote = vm::addHumanNote,
                         speakerAliases = vm.speakerAliases,
                         onRenameSpeaker = vm::renameSpeaker,
@@ -977,6 +982,10 @@ private fun TranscribeContent(
     isPaused: Boolean,
     elapsedRecordingMs: Long,
     recordingError: String,
+    recordingNotes: List<PendingRecordingNote>,
+    recordingNoteDraft: String,
+    onRecordingNoteDraftChange: (String) -> Unit,
+    onAddRecordingNote: () -> Unit,
     liveEnabled: Boolean,
     onLiveChange: (Boolean) -> Unit,
     liveLines: List<LiveLine>,
@@ -1031,6 +1040,27 @@ private fun TranscribeContent(
                             Text(if (isPaused) "Recording paused" else "Recording in progress", fontWeight = FontWeight.SemiBold)
                             Spacer(Modifier.weight(1f))
                             Text(formatDuration(elapsedRecordingMs.toInt()), color = Ink, fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedTextField(
+                            value = recordingNoteDraft,
+                            onValueChange = onRecordingNoteDraftChange,
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Quick note during recording") },
+                            placeholder = { Text("Decision, question, follow-up…") },
+                            minLines = 2,
+                            maxLines = 4
+                        )
+                        Button(
+                            onClick = onAddRecordingNote,
+                            enabled = recordingNoteDraft.isNotBlank(),
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Add timestamped note") }
+                        recordingNotes.forEach { note ->
+                            Text(
+                                "${formatDuration((note.startSeconds * 1000).toInt())} · ${note.body}",
+                                color = Muted,
+                                style = MaterialTheme.typography.bodySmall
+                            )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = onPauseResume, modifier = Modifier.weight(1f)) {
@@ -1432,6 +1462,7 @@ private fun HistoryContent(
                         marks = tools.meetingMarks,
                         notes = tools.humanNotes,
                         onAddBookmark = tools.onAddBookmark,
+                        onDeleteBookmark = tools.onDeleteBookmark,
                         onAddHumanNote = tools.onAddHumanNote,
                         onPlayFrom = tools.onPlayFrom
                     )

@@ -24,6 +24,12 @@ data class CloudJob(
     val errorCode: String?
 )
 
+data class PendingRecordingNote(
+    val id: String,
+    val startSeconds: Double,
+    val body: String
+)
+
 data class MeetingDetail(
     val meetingId: String,
     val title: String,
