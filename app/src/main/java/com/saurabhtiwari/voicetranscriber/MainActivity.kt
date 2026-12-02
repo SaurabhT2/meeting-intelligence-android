@@ -1354,7 +1354,20 @@ private fun HistoryContent(
     }
     var pendingRemove by remember { mutableStateOf<RecordingItem?>(null) }
     var showFollowUpDraft by remember { mutableStateOf(false) }
+    var showNotesConsent by remember { mutableStateOf(false) }
     DisposableEffect(Unit) { onDispose { tools.onLeave() } } // leaving the tab stops playback
+    if (showNotesConsent) {
+        ConfirmDialog(
+            title = "Send transcript text for notes processing?",
+            message = "Generating or regenerating notes sends this meeting's transcript text and selected template to your configured notes inference endpoint. Endpoint location and retention depend on your workspace configuration. This is separate from consent to upload original audio.",
+            confirmLabel = "Generate notes",
+            onConfirm = {
+                showNotesConsent = false
+                onGenerateNotes()
+            },
+            onDismiss = { showNotesConsent = false }
+        )
+    }
     pendingRemove?.let { entry ->
         ConfirmDialog(
             title = "Remove this job?",
@@ -1551,7 +1564,7 @@ private fun HistoryContent(
                         OutlinedButton(onClick = onLoadNotes, enabled = !notesBusy, modifier = Modifier.weight(1f)) {
                             Text("Load notes")
                         }
-                        Button(onClick = onGenerateNotes, enabled = !notesBusy, modifier = Modifier.weight(1f)) {
+                        Button(onClick = { showNotesConsent = true }, enabled = !notesBusy, modifier = Modifier.weight(1f)) {
                             if (notesBusy) CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
                             else Text(if (meetingNotes != null) "Regenerate notes" else "Generate notes")
                         }
