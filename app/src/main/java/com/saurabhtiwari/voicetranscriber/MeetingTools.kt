@@ -261,11 +261,13 @@ internal class HistoryTools(
     val onLeave: () -> Unit,
     val onSkipSilenceChange: (Boolean) -> Unit = {},
     val onTrimChange: (TrimSpec?) -> Unit = {},
-    val onSaveClip: (Uri) -> Unit = {},
+    val onSaveClip: (Uri, TimeRangeMs?) -> Unit = { _, _ -> },
     val audioClipStatus: String = "",
     val savedAudioClips: List<AudioClip> = emptyList(),
+    val shareableAudioClipIds: Set<String> = emptySet(),
     val onSaveNamedClip: (String) -> Unit = {},
-    val onDeleteNamedClip: (String) -> Unit = {}
+    val onDeleteNamedClip: (String) -> Unit = {},
+    val onShareNamedClip: (String) -> Unit = {}
 )
 
 private val DangerRed = Color(0xFFB33C46)
@@ -435,11 +437,13 @@ internal fun PlayerBar(
     onSpeedChange: (Float) -> Unit,
     onSkipSilenceChange: (Boolean) -> Unit = {},
     onTrimChange: (TrimSpec?) -> Unit = {},
-    onSaveClip: ((Uri) -> Unit)? = null,
+    onSaveClip: ((Uri, TimeRangeMs?) -> Unit)? = null,
     clipStatus: String = "",
     savedClips: List<AudioClip> = emptyList(),
+    shareableClipIds: Set<String> = emptySet(),
     onSaveNamedClip: (String) -> Unit = {},
-    onDeleteNamedClip: (String) -> Unit = {}
+    onDeleteNamedClip: (String) -> Unit = {},
+    onShareNamedClip: (String) -> Unit = {}
 ) {
     if (state.error.isNotEmpty() || !state.loaded) {
         PlayerTransportRow(state, onToggle, onSeekMs, onSpeedChange)
@@ -447,8 +451,10 @@ internal fun PlayerBar(
     }
     var showNamedClipDialog by remember { mutableStateOf(false) }
     var namedClipTitle by remember { mutableStateOf("") }
+    var pendingClipRange by remember { mutableStateOf<TimeRangeMs?>(null) }
     val clipSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("audio/wav")) { uri ->
-        if (uri != null) onSaveClip?.invoke(uri)
+        if (uri != null) onSaveClip?.invoke(uri, pendingClipRange)
+        pendingClipRange = null
     }
     Column {
         if (state.waveform.isNotEmpty()) PlayerWaveform(state, onSeekMs)
@@ -480,7 +486,7 @@ internal fun PlayerBar(
                 )
                 TextButton(onClick = { onTrimChange(null) }) { Text("Reset") }
                 if (onSaveClip != null) {
-                    TextButton(onClick = { clipSaver.launch("clip.wav") }) { Text("Save clip") }
+                    TextButton(onClick = { pendingClipRange = null; clipSaver.launch("clip.wav") }) { Text("Save clip") }
                 }
                 TextButton(onClick = { namedClipTitle = ""; showNamedClipDialog = true }) { Text("Name highlight") }
             }
@@ -492,7 +498,13 @@ internal fun PlayerBar(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("${clip.label} · ${clock(clip.startMs)}–${clock(clip.endMs)}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                         if (onSaveClip != null) {
-                            TextButton(onClick = { clipSaver.launch(clip.label.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".wav") }) { Text("Export") }
+                            TextButton(onClick = {
+                                pendingClipRange = TimeRangeMs(clip.startMs, clip.endMs)
+                                clipSaver.launch(clip.label.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".wav")
+                            }) { Text("Export") }
+                            if (clip.id in shareableClipIds) {
+                                TextButton(onClick = { onShareNamedClip(clip.id) }) { Text("Share link") }
+                            }
                         }
                         TextButton(onClick = { onDeleteNamedClip(clip.id) }) { Text("Remove") }
                     }
