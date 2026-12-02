@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -47,6 +49,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -67,6 +70,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import java.time.LocalDate
 
 @Composable
 internal fun MeetingOrganization(
@@ -214,6 +218,14 @@ internal class HistoryTools(
     val searching: Boolean,
     val deviceText: Map<String, String>,
     val remoteMatchIds: Set<String>,
+    val historyFacets: Map<String, MeetingFacets>,
+    val filterCriteria: HistoryCriteria,
+    val onFilterCriteriaChange: (HistoryCriteria) -> Unit,
+    val onClearFilterCriteria: () -> Unit,
+    val filterFolders: List<WorkspaceFolder>,
+    val filterTags: List<WorkspaceTag>,
+    val filterSpeakers: Set<String>,
+    val filterMetadataLoading: Boolean,
     val player: PlayerState,
     val onTogglePlay: () -> Unit,
     val onSeekMs: (Int) -> Unit,
@@ -258,7 +270,134 @@ private val DangerRed = Color(0xFFB33C46)
 /** The database limits meeting titles to 500 characters. */
 private const val MAX_TITLE_CHARS = 500
 
-// ---- search ------------------------------------------------------------------------------------
+// ---- history filters ---------------------------------------------------------------------------
+
+@Composable
+internal fun HistoryFilterControls(
+    criteria: HistoryCriteria,
+    onChange: (HistoryCriteria) -> Unit,
+    onClear: () -> Unit,
+    folders: List<WorkspaceFolder>,
+    tags: List<WorkspaceTag>,
+    speakers: Set<String>,
+    metadataLoading: Boolean
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val dateFormatter = remember { java.time.format.DateTimeFormatter.ISO_LOCAL_DATE }
+    val fromText = criteria.from?.format(dateFormatter).orEmpty()
+    val toText = criteria.to?.format(dateFormatter).orEmpty()
+    var fromDraft by remember(criteria.from) { mutableStateOf(fromText) }
+    var toDraft by remember(criteria.to) { mutableStateOf(toText) }
+    val activeCount = listOf(
+        criteria.from != null || criteria.to != null,
+        criteria.speaker.isNotBlank(),
+        criteria.tag.isNotBlank(),
+        criteria.folderId != null,
+        criteria.onlyWithMeeting
+    ).count { it }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Refine recordings", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            if (metadataLoading) {
+                Spacer(Modifier.width(8.dp))
+                CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+            }
+            Spacer(Modifier.weight(1f))
+            if (activeCount > 0) Text("$activeCount active", color = Blue, style = MaterialTheme.typography.labelSmall)
+            TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Hide" else "Show filters") }
+            if (activeCount > 0) TextButton(onClick = onClear) { Text("Clear") }
+        }
+        if (expanded) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Date range (local time)", color = Muted, style = MaterialTheme.typography.labelSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = fromDraft,
+                        onValueChange = { next ->
+                            fromDraft = next.take(10)
+                            val parsed = runCatching { fromDraft.takeIf(String::isNotBlank)?.let(LocalDate::parse) }.getOrNull()
+                            val end = runCatching { toDraft.takeIf(String::isNotBlank)?.let(LocalDate::parse) }.getOrNull()
+                            val fromValid = fromDraft.isBlank() || parsed != null
+                            val toValid = toDraft.isBlank() || end != null
+                            if (fromValid && toValid && (parsed == null || end == null || !parsed.isAfter(end))) {
+                                onChange(criteria.copy(from = parsed))
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        label = { Text("From · YYYY-MM-DD") }
+                    )
+                    OutlinedTextField(
+                        value = toDraft,
+                        onValueChange = { next ->
+                            toDraft = next.take(10)
+                            val start = runCatching { fromDraft.takeIf(String::isNotBlank)?.let(LocalDate::parse) }.getOrNull()
+                            val parsed = runCatching { toDraft.takeIf(String::isNotBlank)?.let(LocalDate::parse) }.getOrNull()
+                            val fromValid = fromDraft.isBlank() || start != null
+                            val toValid = toDraft.isBlank() || parsed != null
+                            if (fromValid && toValid && (parsed == null || start == null || !start.isAfter(parsed))) {
+                                onChange(criteria.copy(to = parsed))
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        label = { Text("To · YYYY-MM-DD") }
+                    )
+                }
+                if (criteria.from != null && criteria.to != null && criteria.from.isAfter(criteria.to)) {
+                    Text("Start date must be on or before end date.", color = Amber, style = MaterialTheme.typography.labelSmall)
+                }
+                if (speakers.isNotEmpty()) {
+                    var speakerMenu by remember { mutableStateOf(false) }
+                    Box {
+                        OutlinedButton(onClick = { speakerMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text(criteria.speaker.ifBlank { "Any speaker" })
+                        }
+                        DropdownMenu(expanded = speakerMenu, onDismissRequest = { speakerMenu = false }) {
+                            DropdownMenuItem(text = { Text("Any speaker") }, onClick = { onChange(criteria.copy(speaker = "")); speakerMenu = false })
+                            speakers.sorted().forEach { name ->
+                                DropdownMenuItem(text = { Text(name) }, onClick = { onChange(criteria.copy(speaker = name)); speakerMenu = false })
+                            }
+                        }
+                    }
+                } else {
+                    Text("Speaker filters appear when synced transcript metadata is available.", color = Muted, style = MaterialTheme.typography.labelSmall)
+                }
+                var folderMenu by remember { mutableStateOf(false) }
+                Box {
+                    OutlinedButton(onClick = { folderMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text(folders.firstOrNull { it.id == criteria.folderId }?.name ?: "Any folder")
+                    }
+                    DropdownMenu(expanded = folderMenu, onDismissRequest = { folderMenu = false }) {
+                        DropdownMenuItem(text = { Text("Any folder") }, onClick = { onChange(criteria.copy(folderId = null)); folderMenu = false })
+                        folders.forEach { folder ->
+                            DropdownMenuItem(text = { Text(folder.name) }, onClick = { onChange(criteria.copy(folderId = folder.id)); folderMenu = false })
+                        }
+                    }
+                }
+                var tagMenu by remember { mutableStateOf(false) }
+                Box {
+                    OutlinedButton(onClick = { tagMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text(criteria.tag.ifBlank { "Any tag" })
+                    }
+                    DropdownMenu(expanded = tagMenu, onDismissRequest = { tagMenu = false }) {
+                        DropdownMenuItem(text = { Text("Any tag") }, onClick = { onChange(criteria.copy(tag = "")); tagMenu = false })
+                        tags.forEach { tag ->
+                            DropdownMenuItem(text = { Text(tag.name) }, onClick = { onChange(criteria.copy(tag = tag.name)); tagMenu = false })
+                        }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = criteria.onlyWithMeeting,
+                        onCheckedChange = { onChange(criteria.copy(onlyWithMeeting = it)) }
+                    )
+                    Text("Synced meetings only")
+                }
+            }
+        }
+    }
+}
 
 @Composable
 internal fun HistorySearchField(query: String, searching: Boolean, onChange: (String) -> Unit) {

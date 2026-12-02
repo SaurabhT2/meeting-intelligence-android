@@ -24,6 +24,7 @@ import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.time.Instant
+import java.time.LocalDate
 
 enum class WorkspaceTab { OVERVIEW, TRANSCRIBE, HISTORY, ACTIONS, MEMORY, LOCATION, ASK }
 enum class TranscriptionMode { LOCAL, SHARED_GPU }
@@ -146,6 +147,18 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
     var historyError by mutableStateOf("")
         private set
     var historyFilter by mutableStateOf(HistoryFilter.ALL)
+    var historyCriteria by mutableStateOf(HistoryCriteria())
+        private set
+    var historyFacets by mutableStateOf<Map<String, MeetingFacets>>(emptyMap())
+        private set
+    var historyFolders by mutableStateOf(emptyList<WorkspaceFolder>())
+        private set
+    var historyTags by mutableStateOf(emptyList<WorkspaceTag>())
+        private set
+    var historySpeakers by mutableStateOf(emptySet<String>())
+        private set
+    var historyEntitiesLoading by mutableStateOf(false)
+        private set
 
     var actionItems by mutableStateOf(emptyList<WorkspaceActionItem>())
         private set
@@ -664,6 +677,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                 val localOnly = localOnlyItems()
                 deviceText = loadDeviceText()
                 history = (remoteItems + localOnly).sortedByDescending { it.createdAt }
+                loadHistoryFilterFacets()
                 if (localOnly.isNotEmpty()) triggerSync()
             } finally {
                 historyLoading = false
@@ -871,6 +885,82 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
     fun pausePlayback() = player.pause()
 
     // ---- search ----------------------------------------------------------------------------
+
+    fun updateHistoryCriteria(criteria: HistoryCriteria) {
+        historyCriteria = criteria
+    }
+
+    fun clearHistoryCriteria() {
+        historyCriteria = HistoryCriteria()
+    }
+
+    private fun loadHistoryFilterFacets() {
+        if (historyEntitiesLoading) return
+        val target = history.map { it.id to (it.meetingId ?: "") }
+        if (target.isEmpty()) {
+            historyFolders = emptyList()
+            historyTags = emptyList()
+            historySpeakers = emptySet()
+            historyFacets = emptyMap()
+            return
+        }
+        viewModelScope.launch {
+            historyEntitiesLoading = true
+            try {
+                val folders = backend.loadFolders()
+                val tags = backend.loadTags()
+                val folderByMeeting = linkedMapOf<String, String?>()
+                val tagsByMeeting = linkedMapOf<String, Set<String>>()
+                val speakersByMeeting = linkedMapOf<String, Set<String>>()
+                val distinctSpeakers = linkedSetOf<String>()
+                // Keep requests bounded to the currently displayed owner-scoped page.
+                val meetingIds = target.asSequence().map { it.second }.filter { it.isNotBlank() }.distinct().toList()
+                for (id in meetingIds) {
+                    try {
+                        folderByMeeting[id] = backend.getMeetingFolder(id)
+                        tagsByMeeting[id] = backend.loadMeetingTags(id).map { it.name }.toSet()
+                        val detail = backend.getMeeting(id)
+                        val names = buildSet {
+                            for (index in 0 until detail.speakers.length()) {
+                                val speaker = detail.speakers.optJSONObject(index) ?: continue
+                                val name = speaker.optString("name").takeIf { it.isNotBlank() }
+                                    ?: speaker.optString("label").takeIf { it.isNotBlank() }
+                                    ?: speaker.optString("speaker_id").takeIf { it.isNotBlank() }
+                                if (name != null) add(name)
+                            }
+                        }
+                        speakersByMeeting[id] = names
+                        distinctSpeakers.addAll(names)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        // Optional metadata failures do not hide the underlying recording.
+                    }
+                }
+                if (target != history.map { it.id to (it.meetingId ?: "") }) return@launch
+                historyFolders = folders
+                historyTags = tags
+                historySpeakers = distinctSpeakers
+                historyFacets = buildMap {
+                    target.forEach { (_, id) ->
+                        if (id.isNotBlank()) {
+                            put(id, MeetingFacets(
+                                speakers = speakersByMeeting[id].orEmpty(),
+                                tags = tagsByMeeting[id].orEmpty(),
+                                folderId = folderByMeeting[id]
+                            ))
+                        }
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                historyError = describe(error, "Some recording filter metadata could not be loaded.")
+            } finally {
+                historyEntitiesLoading = false
+            }
+        }
+    }
 
     fun updateSearch(query: String) {
         searchQuery = query

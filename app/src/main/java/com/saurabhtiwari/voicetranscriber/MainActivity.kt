@@ -749,6 +749,14 @@ private fun MeetingWorkspaceScreen(
                         searching = vm.searching,
                         deviceText = vm.deviceText,
                         remoteMatchIds = vm.remoteMatchIds,
+                        historyFacets = vm.historyFacets,
+                        filterCriteria = vm.historyCriteria,
+                        onFilterCriteriaChange = vm::updateHistoryCriteria,
+                        onClearFilterCriteria = vm::clearHistoryCriteria,
+                        filterFolders = vm.historyFolders,
+                        filterTags = vm.historyTags,
+                        filterSpeakers = vm.historySpeakers,
+                        filterMetadataLoading = vm.historyEntitiesLoading,
                         player = player,
                         onTogglePlay = vm::togglePlayback,
                         onSeekMs = vm::seekPlayback,
@@ -1293,8 +1301,11 @@ private fun HistoryContent(
     val completed = recordings.count { it.status == "succeeded" }
     val processing = recordings.count { it.status == "queued" || it.status == "processing" }
     val attention = recordings.count { it.status == "failed" || it.status == "upload_pending" || it.isLocalOnly }
-    val filtered = remember(recordings, filter, tools.query, tools.deviceText, tools.remoteMatchIds) {
-        HistorySearch.filter(recordings, tools.query, tools.deviceText, tools.remoteMatchIds).filter { entry ->
+    val searched = remember(recordings, tools.query, tools.deviceText, tools.remoteMatchIds) {
+        HistorySearch.filter(recordings, tools.query, tools.deviceText, tools.remoteMatchIds)
+    }
+    val statusFiltered = remember(searched, filter) {
+        searched.filter { entry ->
             when (filter) {
                 HistoryFilter.ALL -> true
                 HistoryFilter.PROCESSING -> entry.status == "queued" || entry.status == "processing"
@@ -1302,6 +1313,9 @@ private fun HistoryContent(
                 HistoryFilter.ATTENTION -> entry.status == "failed" || entry.status == "upload_pending" || entry.isLocalOnly
             }
         }
+    }
+    val filtered = remember(statusFiltered, tools.filterCriteria, tools.historyFacets) {
+        HistoryFilters.apply(statusFiltered, tools.filterCriteria, tools.historyFacets)
     }
     var pendingRemove by remember { mutableStateOf<RecordingItem?>(null) }
     var showFollowUpDraft by remember { mutableStateOf(false) }
@@ -1362,6 +1376,17 @@ private fun HistoryContent(
                     )
                 }
             }
+        }
+        item(key = "advanced-filters") {
+            HistoryFilterControls(
+                criteria = tools.filterCriteria,
+                onChange = tools.onFilterCriteriaChange,
+                onClear = tools.onClearFilterCriteria,
+                folders = tools.filterFolders,
+                tags = tools.filterTags,
+                speakers = tools.filterSpeakers,
+                metadataLoading = tools.filterMetadataLoading
+            )
         }
         if (currentMeeting != null) {
             item(key = "meeting") {
