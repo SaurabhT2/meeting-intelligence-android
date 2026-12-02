@@ -36,7 +36,11 @@ data class LiveState(
  * live text; nothing is lost. The finished recording is transcribed in full afterwards, so live
  * text is a convenience, never the source of truth, and every failure here is non-fatal.
  */
-class LiveStreamer(context: Context, private val backend: WorkspaceBackend) {
+class LiveStreamer(
+    context: Context,
+    private val backend: WorkspaceBackend,
+    private val onSessionCreated: (recordingKey: String, sessionId: String) -> Unit = { _, _ -> }
+) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _state = MutableStateFlow(LiveState())
@@ -53,6 +57,7 @@ class LiveStreamer(context: Context, private val backend: WorkspaceBackend) {
         @Volatile var aborted = false
         @Volatile var stoppedAtMs = 0L
         @Volatile var serverId: String? = null
+        @Volatile var recordingKey: String? = null
         /** Replaced, never mutated, so the capture thread can publish it safely. */
         @Volatile var lines: List<LiveLine> = emptyList()
         var polledUpTo = -1
@@ -67,6 +72,13 @@ class LiveStreamer(context: Context, private val backend: WorkspaceBackend) {
         current = run
         _state.value = LiveState(active = true, status = "Live transcript starting…")
         scope.launch { pipeline(run) }
+    }
+
+    /** Associate this live run with the durable local recording path. Safe if session creation wins the race. */
+    fun bindRecording(recordingKey: String) {
+        val run = current ?: return
+        run.recordingKey = recordingKey
+        run.serverId?.let { onSessionCreated(recordingKey, it) }
     }
 
     /** Called from the capture thread for every finished chunk. */
@@ -107,6 +119,9 @@ class LiveStreamer(context: Context, private val backend: WorkspaceBackend) {
                 if (cancelled(run)) return
                 try {
                     run.serverId = backend.createLiveSession(run.language)
+                    run.serverId?.let { sessionId ->
+                        run.recordingKey?.let { key -> onSessionCreated(key, sessionId) }
+                    }
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: SessionExpiredException) {
