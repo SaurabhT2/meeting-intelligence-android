@@ -755,8 +755,8 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         currentMeeting = meeting
         currentLocalRecord = null
         loadNotesTemplates()
-        loadMeetingAnnotations(meeting.meetingId)
         onDetailChanged(AudioKeys.meeting(meeting.meetingId), meeting.title, extraKeys)
+        loadMeetingAnnotations(meeting.meetingId)
     }
 
     private fun showLocal(record: LocalMeetingRecord) {
