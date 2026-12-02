@@ -914,7 +914,15 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                 val speakersByMeeting = linkedMapOf<String, Set<String>>()
                 val distinctSpeakers = linkedSetOf<String>()
                 // Keep requests bounded to the currently displayed owner-scoped page.
-                val meetingIds = target.asSequence().map { it.second }.filter { it.isNotBlank() }.distinct().toList()
+                val meetingIds = target.asSequence().map { it.second }.filter { it.isNotBlank() }.distinct().take(100).toList()
+                val entityFacetsByMeeting = try {
+                    backend.loadMeetingSearchFacets(meetingIds)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // Entity facets are optional until the Wave 2 API migration is released.
+                    emptyMap()
+                }
                 for (id in meetingIds) {
                     try {
                         folderByMeeting[id] = backend.getMeetingFolder(id)
@@ -944,8 +952,13 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                 historyFacets = buildMap {
                     target.forEach { (_, id) ->
                         if (id.isNotBlank()) {
+                            val entityFacets = entityFacetsByMeeting[id] ?: MeetingFacets()
                             put(id, MeetingFacets(
+                                participants = entityFacets.participants,
                                 speakers = speakersByMeeting[id].orEmpty(),
+                                customers = entityFacets.customers,
+                                projects = entityFacets.projects,
+                                topics = entityFacets.topics,
                                 tags = tagsByMeeting[id].orEmpty(),
                                 folderId = folderByMeeting[id]
                             ))
