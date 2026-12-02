@@ -792,6 +792,7 @@ private fun MeetingWorkspaceScreen(
                         onCreateTag = vm::createTag,
                         onToggleTag = vm::toggleMeetingTag,
                         onAddBookmark = vm::addCurrentBookmark,
+                        onDeleteBookmark = vm::deleteMeetingBookmark,
                         onAddHumanNote = vm::addHumanNote,
                         speakerAliases = vm.speakerAliases,
                         onRenameSpeaker = vm::renameSpeaker,
@@ -1461,6 +1462,7 @@ private fun HistoryContent(
                         marks = tools.meetingMarks,
                         notes = tools.humanNotes,
                         onAddBookmark = tools.onAddBookmark,
+                        onDeleteBookmark = tools.onDeleteBookmark,
                         onAddHumanNote = tools.onAddHumanNote,
                         onPlayFrom = tools.onPlayFrom
                     )
