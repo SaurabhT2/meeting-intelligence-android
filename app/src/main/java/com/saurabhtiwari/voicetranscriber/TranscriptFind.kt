@@ -27,7 +27,7 @@ object TranscriptFind {
     /** For transcripts without segments: the sentences or lines that contain [query], in order. */
     fun matchingSentences(text: String, query: String): List<String> {
         if (query.isBlank()) return emptyList()
-        return text.split(Regex("(?<=[.!?])\\s+|\\n+"))
+        return text.split(Regex("(?<=[.!?।])\\s+|\\n+"))
             .map { it.trim() }
             .filter { it.isNotEmpty() && contains(it, query) }
     }

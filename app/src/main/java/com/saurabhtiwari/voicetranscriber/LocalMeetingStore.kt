@@ -76,7 +76,7 @@ class LocalMeetingStore(private val directory: File) {
 
     @Synchronized
     fun pendingSync(ownerId: String): List<LocalMeetingRecord> =
-        list(ownerId).filter { it.meetingId == null }
+        list(ownerId).filter { it.meetingId == null }.sortedBy { it.createdAt }
 
     @Synchronized
     fun find(ownerId: String, eventId: String): LocalMeetingRecord? =
