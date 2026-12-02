@@ -755,7 +755,12 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         currentMeeting = meeting
         currentLocalRecord = null
         loadNotesTemplates()
-        onDetailChanged(AudioKeys.meeting(meeting.meetingId), meeting.title, extraKeys)
+        onDetailChanged(
+            AudioKeys.meeting(meeting.meetingId),
+            meeting.title,
+            extraKeys,
+            useLocalSpeakerAliases = false
+        )
         loadMeetingAnnotations(meeting.meetingId)
     }
 
@@ -775,7 +780,12 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
     }
 
     /** Loads the speaker names and, when the recording is still on this phone, its audio. */
-    private fun onDetailChanged(key: String, title: String, extraKeys: List<String>) {
+    private fun onDetailChanged(
+        key: String,
+        title: String,
+        extraKeys: List<String>,
+        useLocalSpeakerAliases: Boolean = true
+    ) {
         val request = ++detailRequest
         speakerAliases = emptyMap()
         player.release()
@@ -788,7 +798,8 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         savedAudioClips = emptyList()
         viewModelScope.launch {
             val (aliases, audio) = withContext(Dispatchers.IO) {
-                speakerAliasStore.get(key) to audioLinks.resolve(services.recordingsDir, listOf(key) + extraKeys, title)
+                (if (useLocalSpeakerAliases) speakerAliasStore.get(key) else emptyMap()) to
+                    audioLinks.resolve(services.recordingsDir, listOf(key) + extraKeys, title)
             }
             if (request != detailRequest) return@launch // another recording was opened meanwhile
             speakerAliases = aliases
@@ -1189,20 +1200,21 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         val key = currentKey() ?: return
         val meeting = currentMeeting
         viewModelScope.launch {
-            val updated = withContext(Dispatchers.IO) {
-                speakerAliasStore.set(key, speakerId, name)
-                speakerAliasStore.get(key)
-            }
-            if (currentKey() == key) speakerAliases = updated
-            if (meeting != null) {
-                try {
-                    backend.setSpeakerDisplayName(meeting.meetingId, speakerId, name)
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (error: Exception) {
-                    errorMessage = "Name saved on this phone, but workspace sync failed: " +
-                        (error.message ?: "Please try again.")
+            try {
+                if (meeting != null) {
+                    withContext(Dispatchers.IO) {
+                        backend.setSpeakerDisplayName(meeting.meetingId, speakerId, name)
+                    }
                 }
+                val updated = withContext(Dispatchers.IO) {
+                    speakerAliasStore.set(key, speakerId, name)
+                    speakerAliasStore.get(key)
+                }
+                if (currentKey() == key) speakerAliases = updated
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                errorMessage = "Speaker name was not saved. " + (error.message ?: "Please try again.")
             }
         }
     }
