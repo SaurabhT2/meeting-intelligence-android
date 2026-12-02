@@ -79,4 +79,33 @@ class HistoryFiltersTest {
     fun itemsWithoutFacetsNeverMatchAnEntityFilter() {
         assertFalse("4" in ids(HistoryCriteria(project = "atlas")))
     }
+
+    @Test
+    fun speakerFolderAndTagCriteriaCombineWithDateAndMeetingConstraints() {
+        val criteria = HistoryCriteria(
+            from = LocalDate.of(2026, 3, 1),
+            to = LocalDate.of(2026, 3, 31),
+            speaker = "sam",
+            tag = "sales",
+            folderId = "f1",
+            onlyWithMeeting = true
+        )
+        // No fixture satisfies every selected criterion; filters combine with AND.
+        assertTrue(ids(criteria).isEmpty())
+        assertEquals(
+            listOf("1"),
+            ids(HistoryCriteria(
+                from = LocalDate.of(2026, 3, 1),
+                to = LocalDate.of(2026, 3, 31),
+                speaker = "sam",
+                tag = "sales",
+                onlyWithMeeting = true
+            ))
+        )
+    }
+
+    @Test
+    fun blankDateBoundsDoNotConstrainResults() {
+        assertEquals(listOf("1", "2", "3", "4", "5"), ids(HistoryCriteria(from = null, to = null)))
+    }
 }
