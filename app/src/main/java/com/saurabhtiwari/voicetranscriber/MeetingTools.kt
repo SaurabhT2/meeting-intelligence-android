@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -67,6 +68,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import java.time.LocalDate
 
 @Composable
 internal fun MeetingOrganization(
@@ -310,7 +312,7 @@ internal fun HistoryFilterControls(
                         value = fromDraft,
                         onValueChange = { next ->
                             fromDraft = next.take(10)
-                            val parsed = runCatching { fromDraft.takeIf(String::isNotBlank)?.let(java.time.LocalDate::parse) }.getOrNull()
+                            val parsed = runCatching { fromDraft.takeIf(String::isNotBlank)?.let(LocalDate::parse) }.getOrNull()
                             val end = runCatching { toDraft.takeIf(String::isNotBlank)?.let(java.time.LocalDate::parse) }.getOrNull()
                             if (parsed == null || end == null || !parsed.isAfter(end)) onChange(criteria.copy(from = parsed))
                         },
@@ -375,7 +377,7 @@ internal fun HistoryFilterControls(
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    androidx.compose.material3.Checkbox(
+                    Checkbox(
                         checked = criteria.onlyWithMeeting,
                         onCheckedChange = { onChange(criteria.copy(onlyWithMeeting = it)) }
                     )
