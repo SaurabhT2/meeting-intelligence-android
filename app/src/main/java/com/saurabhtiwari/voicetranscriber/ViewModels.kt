@@ -319,6 +319,11 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
 
     /** Outcome of the last audio clip save (P2-08); empty when idle. */
     var audioClipStatus by mutableStateOf("")
+        private set
+    var savedAudioClips by mutableStateOf<List<AudioClip>>(emptyList())
+        private set
+    private var remoteAudioClips: List<AudioClip> = emptyList()
+    val shareableAudioClipIds: Set<String> get() = remoteAudioClips.map { it.id }.toSet()
     private var currentAudio: File? = null
     private var audioEdits = AudioEdits()
         private set
@@ -750,13 +755,15 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         currentMeeting = meeting
         currentLocalRecord = null
         loadNotesTemplates()
-        loadMeetingAnnotations(meeting.meetingId)
         onDetailChanged(AudioKeys.meeting(meeting.meetingId), meeting.title, extraKeys)
+        loadMeetingAnnotations(meeting.meetingId)
     }
 
     private fun showLocal(record: LocalMeetingRecord) {
         currentLocalRecord = record
         currentMeeting = null
+        remoteAudioClips = emptyList()
+        savedAudioClips = audioEdits.clips
         meetingMarks = emptyList()
         humanNotes = emptyList()
         meetingFolderId = null
@@ -774,7 +781,11 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         player.release()
         currentAudio = null
         audioEdits = AudioEdits()
+        remoteAudioClips = emptyList()
+        savedAudioClips = emptyList()
         audioClipStatus = ""
+        remoteAudioClips = emptyList()
+        savedAudioClips = emptyList()
         viewModelScope.launch {
             val (aliases, audio) = withContext(Dispatchers.IO) {
                 speakerAliasStore.get(key) to audioLinks.resolve(services.recordingsDir, listOf(key) + extraKeys, title)
@@ -794,6 +805,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         val edits = withContext(Dispatchers.IO) { AudioEdits.load(audio) }
         if (request != detailRequest) return
         audioEdits = edits
+        savedAudioClips = (edits.clips + remoteAudioClips).distinctBy { it.id }.sortedBy { it.startMs }
         player.setTrim(edits.trim)
         val analysis = try {
             AudioAnalyzer.analyze(getApplication<Application>(), audio)
@@ -851,6 +863,98 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                 AudioEdits.save(audio, edits)
             } catch (_: IOException) {
                 // Not saving the trim only means it is forgotten next time; the audio is untouched.
+            }
+        }
+    }
+
+    /** Persist a named highlight locally and upload a separate WAV rendition for synced meetings. */
+    fun saveNamedAudioClip(label: String) {
+        val trim = player.state.value.trim
+        if (trim == null) { audioClipStatus = "Set a trim range before saving a named highlight."; return }
+        val cleanLabel = label.trim().take(160)
+        if (cleanLabel.isBlank()) { audioClipStatus = "Enter a name for this highlight."; return }
+        val clip = AudioClip(java.util.UUID.randomUUID().toString(), cleanLabel, trim.startMs, trim.endMs)
+        saveAudioEdits(audioEdits.withClip(clip))
+        savedAudioClips = (audioEdits.clips + remoteAudioClips).distinctBy { it.id }.sortedBy { it.startMs }
+        val meetingId = currentMeeting?.meetingId
+        val audio = currentAudio
+        if (meetingId == null || audio == null) {
+            audioClipStatus = "Saved on this device. Open a synced meeting to share it."
+            return
+        }
+        audioClipStatus = "Saving highlight and uploading a private shareable clip…"
+        viewModelScope.launch {
+            val temp = File(getApplication<Application>().cacheDir, "audio-clips/" + clip.id + ".wav")
+            try {
+                withContext(Dispatchers.IO) {
+                    temp.parentFile?.mkdirs()
+                    val written = temp.outputStream().use { output ->
+                        AudioAnalyzer.writeClipWav(
+                            getApplication<Application>(),
+                            audio,
+                            TimeRangeMs(clip.startMs, clip.endMs),
+                            output
+                        )
+                    }
+                    check(written && temp.length() > 44L) { "That highlight range contains no audio." }
+                }
+                val remote = backend.createMeetingAudioClip(meetingId, clip, temp)
+                remoteAudioClips = (remoteAudioClips.filterNot { it.id == remote.id } + remote).sortedBy { it.startMs }
+                savedAudioClips = (audioEdits.clips + remoteAudioClips).distinctBy { it.id }.sortedBy { it.startMs }
+                audioClipStatus = "Highlight saved and synced. You can share its temporary link."
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                audioClipStatus = "Saved locally, but cloud sharing failed: " + (error.message ?: "retry when online")
+            } finally {
+                temp.delete()
+            }
+        }
+    }
+
+    /** Remove the local sidecar entry and, when present, the owner-scoped cloud clip. */
+    fun deleteNamedAudioClip(clipId: String) {
+        val remote = remoteAudioClips.any { it.id == clipId }
+        val meetingId = currentMeeting?.meetingId
+        if (!remote || meetingId == null) {
+            saveAudioEdits(audioEdits.withoutClip(clipId))
+            savedAudioClips = (audioEdits.clips + remoteAudioClips).filterNot { it.id == clipId }
+            audioClipStatus = "Highlight removed."
+            return
+        }
+        audioClipStatus = "Removing shared highlight…"
+        viewModelScope.launch {
+            try {
+                backend.deleteMeetingAudioClip(meetingId, clipId)
+                remoteAudioClips = remoteAudioClips.filterNot { it.id == clipId }
+                saveAudioEdits(audioEdits.withoutClip(clipId))
+                savedAudioClips = (audioEdits.clips + remoteAudioClips).distinctBy { it.id }.sortedBy { it.startMs }
+                audioClipStatus = "Highlight removed from this device and cloud storage."
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                audioClipStatus = "Could not remove the cloud highlight: " + (error.message ?: "retry")
+            }
+        }
+    }
+
+    /** Shares a short-lived signed URL; the URL expires after 15 minutes. */
+    fun shareNamedAudioClip(clipId: String) {
+        val meetingId = currentMeeting?.meetingId ?: return
+        viewModelScope.launch {
+            try {
+                val url = backend.getMeetingAudioClipShareUrl(meetingId, clipId)
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, url)
+                }
+                getApplication<Application>().startActivity(
+                    Intent.createChooser(send, "Share audio highlight").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                audioClipStatus = "Could not create a share link: " + (error.message ?: "retry")
             }
         }
     }
@@ -1335,6 +1439,8 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                 availableTags = backend.loadTags()
                 meetingFolderId = backend.getMeetingFolder(meetingId)
                 meetingTags = backend.loadMeetingTags(meetingId)
+                remoteAudioClips = backend.loadMeetingAudioClips(meetingId)
+                savedAudioClips = (audioEdits.clips + remoteAudioClips).distinctBy { it.id }.sortedBy { it.startMs }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
