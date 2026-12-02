@@ -897,7 +897,13 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
     private fun loadHistoryFilterFacets() {
         if (historyEntitiesLoading) return
         val target = history.map { it.id to (it.meetingId ?: "") }
-        if (target.isEmpty()) return
+        if (target.isEmpty()) {
+            historyFolders = emptyList()
+            historyTags = emptyList()
+            historySpeakers = emptySet()
+            historyFacets = emptyMap()
+            return
+        }
         viewModelScope.launch {
             historyEntitiesLoading = true
             try {
@@ -907,8 +913,9 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                 val tagsByMeeting = linkedMapOf<String, Set<String>>()
                 val speakersByMeeting = linkedMapOf<String, Set<String>>()
                 val distinctSpeakers = linkedSetOf<String>()
-                for ((_, meeting) in target.filter { it.second.isNotBlank() }) {
-                    val id = meeting
+                // Keep requests bounded to the currently displayed owner-scoped page.
+                val meetingIds = target.asSequence().map { it.second }.filter { it.isNotBlank() }.distinct().toList()
+                for (id in meetingIds) {
                     try {
                         folderByMeeting[id] = backend.getMeetingFolder(id)
                         tagsByMeeting[id] = backend.loadMeetingTags(id).map { it.name }.toSet()
@@ -927,7 +934,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {
-                        // A meeting without optional facet access remains visible but cannot falsely match a facet.
+                        // Optional metadata failures do not hide the underlying recording.
                     }
                 }
                 if (target != history.map { it.id to (it.meetingId ?: "") }) return@launch
@@ -935,12 +942,14 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                 historyTags = tags
                 historySpeakers = distinctSpeakers
                 historyFacets = buildMap {
-                    target.filter { it.second.isNotBlank() }.forEach { (_, id) ->
-                        put(id, MeetingFacets(
-                            speakers = speakersByMeeting[id].orEmpty(),
-                            tags = tagsByMeeting[id].orEmpty(),
-                            folderId = folderByMeeting[id]
-                        ))
+                    target.forEach { (_, id) ->
+                        if (id.isNotBlank()) {
+                            put(id, MeetingFacets(
+                                speakers = speakersByMeeting[id].orEmpty(),
+                                tags = tagsByMeeting[id].orEmpty(),
+                                folderId = folderByMeeting[id]
+                            ))
+                        }
                     }
                 }
             } catch (cancelled: CancellationException) {
