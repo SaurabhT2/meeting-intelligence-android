@@ -949,6 +949,7 @@ class WorkspaceBackend(context: Context) {
                 WorkspaceConfig.API_BASE_URL + "/api/v1/library/meetings/$meetingId/clips",
                 bearerToken = token,
                 body = JSONObject()
+                    .put("id", clip.id)
                     .put("label", clip.label)
                     .put("start_ms", clip.startMs)
                     .put("end_ms", clip.endMs)
