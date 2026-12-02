@@ -17,7 +17,10 @@ class WorkspaceServices private constructor(context: Context) {
     val speakerAliases = SpeakerAliasStore(File(context.filesDir, "speaker_aliases.json"))
     val sync = SyncCoordinator(backend, store)
     val transcriber = LocalTranscriber(context, store)
-    val live = LiveStreamer(context, backend)
+    val live = LiveStreamer(context, backend) { recordingKey, sessionId ->
+        store.linkLiveSession(recordingKey, sessionId)
+        SyncWorker.enqueue(context)
+    }
 
     companion object {
         @Volatile
