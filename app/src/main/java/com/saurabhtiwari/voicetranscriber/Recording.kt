@@ -141,7 +141,9 @@ object RecordingController {
             try {
                 streamer.begin(language)
                 val capture = LiveCaptureRecorder(context) { streamer.onChunk(it) }
-                return Started(capture, capture.start(), streamer)
+                val file = capture.start()
+                streamer.bindRecording(file.absolutePath)
+                return Started(capture, file, streamer)
             } catch (error: Exception) {
                 streamer.cancel()
             }
