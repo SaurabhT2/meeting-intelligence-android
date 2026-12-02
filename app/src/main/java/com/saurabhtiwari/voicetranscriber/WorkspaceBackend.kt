@@ -1040,6 +1040,36 @@ class WorkspaceBackend(context: Context) {
         return (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.toWorkspaceTag() }
     }
 
+    /**
+     * Loads owner-confirmed participant/customer/project/topic metadata for the visible meetings.
+     * Suggested or rejected observations are excluded by the API facet contract.
+     */
+    suspend fun loadMeetingSearchFacets(meetingIds: List<String>): Map<String, MeetingFacets> {
+        val ids = meetingIds.filter(String::isNotBlank).distinct().take(100)
+        if (ids.isEmpty()) return emptyMap()
+        val builder = Uri.parse(WorkspaceConfig.API_BASE_URL + "/api/v1/library/facets").buildUpon()
+        ids.forEach { builder.appendQueryParameter("meeting_ids", it) }
+        val response = authed { token ->
+            requestText("GET", builder.build().toString(), bearerToken = token)
+        }
+        val rows = JSONArray(response.ifBlank { "[]" })
+        val result = linkedMapOf<String, MeetingFacets>()
+        for (index in 0 until rows.length()) {
+            val row = rows.optJSONObject(index) ?: continue
+            val meetingId = row.optString("meeting_id").takeIf(String::isNotBlank) ?: continue
+            val name = row.optString("canonical_name").trim().takeIf(String::isNotBlank) ?: continue
+            val current = result[meetingId] ?: MeetingFacets()
+            result[meetingId] = when (row.optString("entity_type")) {
+                "person" -> current.copy(participants = current.participants + name)
+                "account" -> current.copy(customers = current.customers + name)
+                "project" -> current.copy(projects = current.projects + name)
+                "topic" -> current.copy(topics = current.topics + name)
+                else -> current
+            }
+        }
+        return result
+    }
+
     suspend fun assignMeetingTag(meetingId: String, tagId: String) {
         authed { token ->
             requestText(
