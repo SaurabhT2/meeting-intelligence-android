@@ -930,8 +930,6 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                         // A meeting without optional facet access remains visible but cannot falsely match a facet.
                     }
                 }
-                historyFolders = folders
-                historyTags = tags
                 if (target != history.map { it.id to (it.meetingId ?: "") }) return@launch
                 historyFolders = folders
                 historyTags = tags
