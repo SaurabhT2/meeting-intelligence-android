@@ -153,6 +153,7 @@ internal fun MeetingAnnotations(
     marks: List<WorkspaceMeetingMark>,
     notes: List<WorkspaceHumanNote>,
     onAddBookmark: () -> Unit,
+    onDeleteBookmark: (String) -> Unit,
     onAddHumanNote: (String) -> Unit,
     onPlayFrom: (Double) -> Unit
 ) {
