@@ -291,6 +291,10 @@ internal fun HistoryFilterControls(
     val activeCount = listOf(
         criteria.from != null || criteria.to != null,
         criteria.speaker.isNotBlank(),
+        criteria.participant.isNotBlank(),
+        criteria.customer.isNotBlank(),
+        criteria.project.isNotBlank(),
+        criteria.topic.isNotBlank(),
         criteria.tag.isNotBlank(),
         criteria.folderId != null,
         criteria.onlyWithMeeting
@@ -363,6 +367,38 @@ internal fun HistoryFilterControls(
                 } else {
                     Text("Speaker filters appear when synced transcript metadata is available.", color = Muted, style = MaterialTheme.typography.labelSmall)
                 }
+                OutlinedTextField(
+                    value = criteria.participant,
+                    onValueChange = { onChange(criteria.copy(participant = it)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Participant") },
+                    placeholder = { Text("Owner-confirmed participant name") }
+                )
+                OutlinedTextField(
+                    value = criteria.customer,
+                    onValueChange = { onChange(criteria.copy(customer = it)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Customer") },
+                    placeholder = { Text("Owner-confirmed customer") }
+                )
+                OutlinedTextField(
+                    value = criteria.project,
+                    onValueChange = { onChange(criteria.copy(project = it)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Project") },
+                    placeholder = { Text("Owner-confirmed project") }
+                )
+                OutlinedTextField(
+                    value = criteria.topic,
+                    onValueChange = { onChange(criteria.copy(topic = it)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Topic") },
+                    placeholder = { Text("Owner-confirmed topic") }
+                )
                 var folderMenu by remember { mutableStateOf(false) }
                 Box {
                     OutlinedButton(onClick = { folderMenu = true }, modifier = Modifier.fillMaxWidth()) {
