@@ -437,14 +437,19 @@ class WorkspaceBackend(context: Context) {
     suspend fun setSpeakerDisplayName(meetingId: String, speakerId: String, name: String) {
         require(meetingId.isNotBlank() && speakerId.isNotBlank()) { "A meeting and speaker are required." }
         val clean = name.trim().take(SpeakerAliasStore.MAX_NAME_LENGTH)
-        require(clean.isNotEmpty()) { "A speaker name is required." }
         authed { token ->
-            requestJson(
-                "PUT",
-                WorkspaceConfig.API_BASE_URL + "/api/v1/meetings/$meetingId/speakers/labels/$speakerId",
-                bearerToken = token,
-                body = JSONObject().put("display_name", clean)
-            )
+            val url = WorkspaceConfig.API_BASE_URL +
+                "/api/v1/meetings/$meetingId/speakers/labels/$speakerId"
+            if (clean.isEmpty()) {
+                requestJson("DELETE", url, bearerToken = token)
+            } else {
+                requestJson(
+                    "PUT",
+                    url,
+                    bearerToken = token,
+                    body = JSONObject().put("display_name", clean)
+                )
+            }
         }
     }
 
