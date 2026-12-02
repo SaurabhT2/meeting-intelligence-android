@@ -74,11 +74,19 @@ class LocalMeetingStore(private val directory: File) {
         records().filter { it.ownerId == ownerId }.sortedByDescending { it.createdAt }
 
     @Synchronized
+    fun markSynced(ownerId: String, eventId: String, meetingId: String) {
+        markSynced(ownerId, eventId, meetingId, "")
+    }
+
+    @Synchronized
     fun markSynced(ownerId: String, eventId: String, meetingId: String, transcriptId: String) {
         val all = records()
         val index = all.indexOfFirst { it.ownerId == ownerId && it.eventId == eventId }
         if (index < 0) return
-        val updated = all[index].copy(meetingId = meetingId, transcriptId = transcriptId)
+        val updated = all[index].copy(
+            meetingId = meetingId,
+            transcriptId = transcriptId.takeIf { it.isNotBlank() }
+        )
         write(updated)
         all[index] = updated
     }
@@ -113,7 +121,12 @@ class LocalMeetingStore(private val directory: File) {
 
     @Synchronized
     fun markLiveSessionMarkerComplete(ownerId: String, eventId: String) {
+        val record = find(ownerId, eventId) ?: return
         replace(ownerId, eventId) { it.copy(liveSessionMarkerComplete = true) }
+        record.recordingKey?.let { key ->
+            liveLinks().remove(key)
+            writeLiveLinks()
+        }
     }
 
     @Synchronized
