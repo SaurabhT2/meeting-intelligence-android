@@ -749,6 +749,7 @@ private fun MeetingWorkspaceScreen(
                         searching = vm.searching,
                         deviceText = vm.deviceText,
                         remoteMatchIds = vm.remoteMatchIds,
+                        historyFacets = vm.historyFacets,
                         filterCriteria = vm.historyCriteria,
                         onFilterCriteriaChange = vm::updateHistoryCriteria,
                         onClearFilterCriteria = vm::clearHistoryCriteria,
