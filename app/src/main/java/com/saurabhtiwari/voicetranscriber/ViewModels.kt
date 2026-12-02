@@ -896,6 +896,8 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
 
     private fun loadHistoryFilterFacets() {
         if (historyEntitiesLoading) return
+        val target = history.map { it.id to (it.meetingId ?: "") }
+        if (target.isEmpty()) return
         viewModelScope.launch {
             historyEntitiesLoading = true
             try {
@@ -905,8 +907,8 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                 val tagsByMeeting = linkedMapOf<String, Set<String>>()
                 val speakersByMeeting = linkedMapOf<String, Set<String>>()
                 val distinctSpeakers = linkedSetOf<String>()
-                for (item in history.filter { it.meetingId != null }) {
-                    val id = item.meetingId ?: continue
+                for ((_, meeting) in target.filter { it.second.isNotBlank() }) {
+                    val id = meeting
                     try {
                         folderByMeeting[id] = backend.getMeetingFolder(id)
                         tagsByMeeting[id] = backend.loadMeetingTags(id).map { it.name }.toSet()
@@ -930,10 +932,12 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                 }
                 historyFolders = folders
                 historyTags = tags
+                if (target != history.map { it.id to (it.meetingId ?: "") }) return@launch
+                historyFolders = folders
+                historyTags = tags
                 historySpeakers = distinctSpeakers
                 historyFacets = buildMap {
-                    history.filter { it.meetingId != null }.forEach { item ->
-                        val id = item.meetingId ?: return@forEach
+                    target.filter { it.second.isNotBlank() }.forEach { (_, id) ->
                         put(id, MeetingFacets(
                             speakers = speakersByMeeting[id].orEmpty(),
                             tags = tagsByMeeting[id].orEmpty(),
