@@ -42,7 +42,6 @@ class LocalMeetingStoreIsolationTest {
             directory.deleteRecursively()
         }
     }
-}
 
     @Test
     fun pendingOfflineMeetingsAreReturnedInStableOldestFirstOrder() {
@@ -69,3 +68,4 @@ class LocalMeetingStoreIsolationTest {
             directory.deleteRecursively()
         }
     }
+}
