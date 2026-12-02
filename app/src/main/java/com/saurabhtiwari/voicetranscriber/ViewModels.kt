@@ -319,6 +319,9 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
 
     /** Outcome of the last audio clip save (P2-08); empty when idle. */
     var audioClipStatus by mutableStateOf("")
+        private set
+    var savedAudioClips by mutableStateOf<List<AudioClip>>(emptyList())
+        private set
     private var currentAudio: File? = null
     private var audioEdits = AudioEdits()
         private set
@@ -794,6 +797,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         val edits = withContext(Dispatchers.IO) { AudioEdits.load(audio) }
         if (request != detailRequest) return
         audioEdits = edits
+        savedAudioClips = edits.clips
         player.setTrim(edits.trim)
         val analysis = try {
             AudioAnalyzer.analyze(getApplication<Application>(), audio)
@@ -853,6 +857,23 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                 // Not saving the trim only means it is forgotten next time; the audio is untouched.
             }
         }
+    }
+
+    /** Persist a named highlight range beside the original audio; the source recording is never rewritten. */
+    fun saveNamedAudioClip(label: String) {
+        val trim = player.state.value.trim
+        if (trim == null) { audioClipStatus = "Set a trim range before saving a named highlight."; return }
+        val cleanLabel = label.trim().take(160)
+        if (cleanLabel.isBlank()) { audioClipStatus = "Enter a name for this highlight."; return }
+        val clip = AudioClip(java.util.UUID.randomUUID().toString(), cleanLabel, trim.startMs, trim.endMs)
+        saveAudioEdits(audioEdits.withClip(clip))
+        audioClipStatus = "Saved highlight: $cleanLabel"
+    }
+
+    /** Remove one saved named highlight from the sidecar; original audio remains immutable. */
+    fun deleteNamedAudioClip(clipId: String) {
+        saveAudioEdits(audioEdits.withoutClip(clipId))
+        audioClipStatus = "Highlight removed."
     }
 
     /** Writes the trimmed range (or [range]) as a WAV to [target]; reports the outcome through [audioClipStatus]. */
