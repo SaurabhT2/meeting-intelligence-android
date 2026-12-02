@@ -16,6 +16,23 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 
+interface OfflineTranscriptSyncBackend {
+    suspend fun savedUserId(): String?
+    suspend fun syncOfflineTranscript(
+        eventId: String,
+        title: String,
+        startedAt: String,
+        endedAt: String,
+        transcript: String,
+        language: String?
+    ): OfflineTranscriptSyncResult
+    suspend fun markLiveSessionFinalTranscript(
+        meetingId: String,
+        sessionId: String,
+        transcriptId: String
+    )
+}
+
 data class SyncResult(val synced: Int, val retryableFailures: Int, val permanentFailures: Int) {
     companion object {
         val NOTHING = SyncResult(0, 0, 0)
@@ -28,7 +45,7 @@ data class SyncResult(val synced: Int, val retryableFailures: Int, val permanent
  * Re-sending is also safe server-side because each record carries a stable client_event_id.
  */
 class SyncCoordinator(
-    private val backend: WorkspaceBackend,
+    private val backend: OfflineTranscriptSyncBackend,
     private val store: LocalMeetingStore
 ) {
     private val mutex = Mutex()
