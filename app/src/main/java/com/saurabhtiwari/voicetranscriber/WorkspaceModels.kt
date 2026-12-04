@@ -13,15 +13,45 @@ data class RecordingItem(
     val meetingId: String?,
     val transcriptId: String?,
     val errorCode: String? = null,
-    val isLocalOnly: Boolean = false
+    val isLocalOnly: Boolean = false,
+    val updatedAt: String? = null
+) {
+    val progress: TranscriptionProgress
+        get() = progressForStatus(status, updatedAt ?: createdAt)
+}
+
+data class TranscriptionProgress(
+    val stage: String,
+    val percent: Int?,
+    val heartbeatAt: String,
+    val terminal: Boolean
 )
+
+fun progressForStatus(status: String, heartbeatAt: String): TranscriptionProgress {
+    val stage = when (status) {
+        "upload_pending" -> "uploading"
+        "succeeded" -> "completed"
+        else -> status
+    }
+    return TranscriptionProgress(
+        stage = stage,
+        percent = when (status) {
+            "queued" -> 0
+            "succeeded" -> 100
+            else -> null
+        },
+        heartbeatAt = heartbeatAt,
+        terminal = status in setOf("succeeded", "failed", "cancelled")
+    )
+}
 
 data class CloudJob(
     val jobId: String,
     val status: String,
     val meetingId: String?,
     val transcriptId: String?,
-    val errorCode: String?
+    val errorCode: String?,
+    val progress: TranscriptionProgress? = null
 )
 
 data class PendingRecordingNote(
