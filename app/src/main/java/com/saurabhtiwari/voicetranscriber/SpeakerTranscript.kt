@@ -160,4 +160,19 @@ object SpeakerTranscripts {
         return if (hours > 0) String.format(Locale.ROOT, "%d:%02d:%02d", hours, minutes, secs)
         else String.format(Locale.ROOT, "%d:%02d", minutes, secs)
     }
+
+    /** Millisecond-resolution clock for individual transcript words. */
+    fun formatWordTimestamp(seconds: Double): String {
+        val safeSeconds = if (seconds.isFinite()) seconds.coerceAtLeast(0.0) else 0.0
+        val totalMillis = (safeSeconds * 1000.0).toLong()
+        val hours = totalMillis / 3_600_000
+        val minutes = (totalMillis % 3_600_000) / 60_000
+        val secs = (totalMillis % 60_000) / 1000
+        val millis = totalMillis % 1000
+        return if (hours > 0) {
+            String.format(Locale.ROOT, "%d:%02d:%02d.%03d", hours, minutes, secs, millis)
+        } else {
+            String.format(Locale.ROOT, "%d:%02d.%03d", minutes, secs, millis)
+        }
+    }
 }
