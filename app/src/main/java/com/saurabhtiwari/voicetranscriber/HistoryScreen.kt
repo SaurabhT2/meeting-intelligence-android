@@ -522,7 +522,7 @@ internal fun HistoryContent(
                 )
             }
         }
-        item(key = "footer") { Footer() }
+        item(key = "footer") { HistoryFooter() }
     }
 }
 
