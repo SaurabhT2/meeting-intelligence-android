@@ -1485,6 +1485,44 @@ private fun HistoryContent(
                         color = Muted,
                         style = MaterialTheme.typography.labelSmall
                     )
+                    val templateSuggestion = remember(
+                        currentMeeting.meetingId,
+                        currentMeeting.title,
+                        currentMeeting.transcript,
+                        tools.notesTemplates
+                    ) {
+                        NotesTemplateRecommender.recommend(
+                            currentMeeting.title,
+                            currentMeeting.transcript,
+                            tools.notesTemplates
+                        )
+                    }
+                    if (templateSuggestion != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("Suggested template", color = Muted, style = MaterialTheme.typography.labelSmall)
+                                Text(
+                                    templateSuggestion.templateName,
+                                    color = Ink,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(templateSuggestion.reason, color = Muted, style = MaterialTheme.typography.labelSmall)
+                            }
+                            if (templateSuggestion.templateId != tools.selectedNotesTemplateId) {
+                                TextButton(
+                                    onClick = { tools.onSelectNotesTemplate(templateSuggestion.templateId) },
+                                    enabled = !notesBusy
+                                ) { Text("Use suggestion") }
+                            } else {
+                                Text("Selected", color = Green, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
                     var templateMenu by remember { mutableStateOf(false) }
                     var showNewTemplate by remember { mutableStateOf(false) }
                     var newTemplateName by remember { mutableStateOf("") }
