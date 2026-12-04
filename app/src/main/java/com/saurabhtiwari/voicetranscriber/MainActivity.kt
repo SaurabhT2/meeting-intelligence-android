@@ -113,7 +113,7 @@ internal val BlueTint = Color(0xFFEDF2FF)
 private val Violet = Color(0xFF7458D8)
 private val VioletTint = Color(0xFFF2EFFF)
 internal val Green = Color(0xFF16845D)
-private val GreenTint = Color(0xFFEAF7F1)
+internal val GreenTint = Color(0xFFEAF7F1)
 internal val Amber = Color(0xFFAD761D)
 internal val AmberTint = Color(0xFFFFF7E8)
 
@@ -1485,6 +1485,44 @@ private fun HistoryContent(
                         color = Muted,
                         style = MaterialTheme.typography.labelSmall
                     )
+                    val templateSuggestion = remember(
+                        currentMeeting.meetingId,
+                        currentMeeting.title,
+                        currentMeeting.transcript,
+                        tools.notesTemplates
+                    ) {
+                        NotesTemplateRecommender.recommend(
+                            currentMeeting.title,
+                            currentMeeting.transcript,
+                            tools.notesTemplates
+                        )
+                    }
+                    if (templateSuggestion != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("Suggested template", color = Muted, style = MaterialTheme.typography.labelSmall)
+                                Text(
+                                    templateSuggestion.templateName,
+                                    color = Ink,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(templateSuggestion.reason, color = Muted, style = MaterialTheme.typography.labelSmall)
+                            }
+                            if (templateSuggestion.templateId != tools.selectedNotesTemplateId) {
+                                TextButton(
+                                    onClick = { tools.onSelectNotesTemplate(templateSuggestion.templateId) },
+                                    enabled = !notesBusy
+                                ) { Text("Use suggestion") }
+                            } else {
+                                Text("Selected", color = Green, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
                     var templateMenu by remember { mutableStateOf(false) }
                     var showNewTemplate by remember { mutableStateOf(false) }
                     var newTemplateName by remember { mutableStateOf("") }
@@ -1694,232 +1732,6 @@ internal val SpeakerPalette = listOf(Blue, Green, Violet, Amber, Color(0xFFC2410
 internal fun speakerColor(index: Int): Color =
     if (index < 0) Muted else SpeakerPalette[index % SpeakerPalette.size]
 
-@Composable
-private fun RecordingRow(
-    item: RecordingItem,
-    onClick: () -> Unit,
-    snippet: String? = null,
-    onCancel: (() -> Unit)? = null,
-    onRemove: (() -> Unit)? = null
-) {
-    WorkspaceCard {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(
-                Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(BlueTint),
-                contentAlignment = Alignment.Center
-            ) {
-                androidx.compose.material3.Icon(Icons.Default.AudioFile, null, tint = Blue)
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(item.title, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(
-                    sourceLabel(item) + " · " + formatDate(item.createdAt),
-                    color = Muted,
-                    style = MaterialTheme.typography.labelSmall
-                )
-                if (snippet != null) {
-                    Text(snippet, color = Muted, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-                if (item.isLocalOnly) {
-                    Text("On this device · waiting to sync", color = Amber, style = MaterialTheme.typography.labelSmall)
-                }
-                if (!item.progress.terminal && !item.isLocalOnly) {
-                    Text(
-                        item.progress.stage.replaceFirstChar { it.uppercase() } +
-                            (item.progress.percent?.let { " · $it%" } ?: "") +
-                            " · Updated " + item.progress.heartbeatAt,
-                        color = Muted,
-                        style = MaterialTheme.typography.labelSmall
-                    )
-                }
-                if (!item.errorCode.isNullOrBlank()) {
-                    Text(item.errorCode, color = Color(0xFFB33C46), style = MaterialTheme.typography.labelSmall)
-                }
-            }
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                StatusPill(if (item.isLocalOnly) "local" else item.status)
-                if (item.status == "succeeded" || item.isLocalOnly) {
-                    OutlinedButton(onClick = onClick) {
-                        Text("Open")
-                    }
-                }
-                if (onCancel != null) OutlinedButton(onClick = onCancel) { Text("Cancel") }
-                if (onRemove != null) OutlinedButton(onClick = onRemove) { Text("Remove") }
-            }
-        }
-    }
-}
-
-@Composable
-private fun FollowUpDraftDialog(
-    meetingTitle: String,
-    notes: JSONObject,
-    onDismiss: () -> Unit
-) {
-    var tone by remember { mutableStateOf("Professional") }
-    var subject by remember(meetingTitle) { mutableStateOf("Follow-up: $meetingTitle") }
-    var body by remember(notes) { mutableStateOf(buildFollowUpBody(meetingTitle, notes, tone)) }
-    val context = LocalContext.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Review follow-up draft") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Tone", color = Muted, style = MaterialTheme.typography.labelSmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("Professional", "Warm", "Concise").forEach { option ->
-                        FilterChip(
-                            selected = tone == option,
-                            onClick = {
-                                tone = option
-                                body = buildFollowUpBody(meetingTitle, notes, option)
-                            },
-                            label = { Text(option) }
-                        )
-                    }
-                }
-                OutlinedTextField(
-                    value = subject,
-                    onValueChange = { subject = it },
-                    label = { Text("Subject") },
-                    singleLine = true
-                )
-                OutlinedTextField(
-                    value = body,
-                    onValueChange = { body = it },
-                    label = { Text("Message") },
-                    minLines = 8
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    val share = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_SUBJECT, subject)
-                        putExtra(Intent.EXTRA_TEXT, body)
-                    }
-                    context.startActivity(Intent.createChooser(share, "Share follow-up draft"))
-                }
-            ) { Text("Share draft") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
-        }
-    )
-}
-
-private fun buildFollowUpBody(meetingTitle: String, notes: JSONObject, tone: String): String {
-    val summary = notes.optString("executive_summary").trim()
-    val actions = mutableListOf<String>()
-    val decisions = mutableListOf<String>()
-    val sections = notes.optJSONArray("sections")
-    if (sections != null) {
-        for (index in 0 until sections.length()) {
-            val section = sections.optJSONObject(index) ?: continue
-            val key = section.optString("key").lowercase()
-            val heading = section.optString("heading").lowercase()
-            val items = section.optJSONArray("items") ?: continue
-            val target = when {
-                key.contains("action") || key.contains("next") ||
-                    heading.contains("action") || heading.contains("next") -> actions
-                key.contains("decision") || heading.contains("decision") -> decisions
-                else -> null
-            } ?: continue
-            for (itemIndex in 0 until items.length()) {
-                val item = items.optJSONObject(itemIndex) ?: continue
-                val text = item.optString("text").trim()
-                if (text.isNotEmpty()) {
-                    val owner = item.optString("owner").takeIf { it.isNotBlank() }
-                    val due = item.optString("due_date").takeIf { it.isNotBlank() }
-                    target += buildString {
-                        append(text)
-                        owner?.let { append(" — Owner: ").append(it) }
-                        due?.let { append(" — Due: ").append(it) }
-                    }
-                }
-            }
-        }
-    }
-    if (actions.isEmpty()) {
-        val items = notes.optJSONArray("action_items")
-        if (items != null) {
-            for (index in 0 until items.length()) {
-                val item = items.optJSONObject(index) ?: continue
-                val text = item.optString("text").trim()
-                if (text.isNotEmpty()) actions += text
-            }
-        }
-    }
-    val greeting = when (tone) {
-        "Warm" -> "Hi everyone,\n\nThanks for the thoughtful discussion."
-        "Concise" -> "Hello,\n\nQuick recap from our meeting."
-        else -> "Hello,\n\nThank you for the discussion."
-    }
-    return buildString {
-        append(greeting)
-        append("\n\nMeeting: ").append(meetingTitle)
-        if (summary.isNotEmpty()) {
-            append("\n\nSummary\n").append(summary)
-        }
-        if (decisions.isNotEmpty()) {
-            append("\n\nDecisions\n")
-            decisions.forEach { append("• ").append(it).append('\n') }
-        }
-        if (actions.isNotEmpty()) {
-            append("\nActions and follow-ups\n")
-            actions.forEach { append("• ").append(it).append('\n') }
-        }
-        append("\nPlease reply if anything needs correction or clarification.")
-        append("\n\nRegards")
-    }
-}
-
-@Composable
-private fun NotesContent(notes: JSONObject, onSeek: ((Double) -> Unit)?) {
-    val summary = notes.optString("executive_summary")
-    if (summary.isNotBlank()) {
-        Text("Executive summary", fontWeight = FontWeight.SemiBold)
-        Text(summary, style = MaterialTheme.typography.bodySmall, color = Muted)
-    }
-    val templateSections = notes.optJSONArray("sections")
-    val groups = if (templateSections != null && templateSections.length() > 0) {
-        (0 until templateSections.length()).mapNotNull { index ->
-            val section = templateSections.optJSONObject(index) ?: return@mapNotNull null
-            val heading = section.optString("heading").ifBlank { section.optString("key") }
-            heading to section.optJSONArray("items")
-        }
-    } else {
-        listOf(
-            "Key points" to notes.optJSONArray("key_points"),
-            "Decisions" to notes.optJSONArray("decisions"),
-            "Action items" to notes.optJSONArray("action_items"),
-            "Open questions" to notes.optJSONArray("open_questions"),
-            "Risks and blockers" to NoteItems.risks(notes),
-            "Next steps" to notes.optJSONArray("next_steps")
-        )
-    }
-    groups.forEach { (title, values) ->
-        if (values != null && values.length() > 0) {
-            Text(title, fontWeight = FontWeight.SemiBold)
-            for (index in 0 until minOf(values.length(), 8)) {
-                val item = NoteItems.at(values, index) ?: continue
-                val text = NoteItems.text(item)
-                if (text.isNotBlank()) {
-                    val start = NoteItems.startSeconds(item)
-                    val stamp = if (start == null) "" else "[" + SpeakerTranscripts.formatTimestamp(start) + "] "
-                    Text(
-                        "• " + stamp + text,
-                        color = Muted,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = if (onSeek != null && start != null) Modifier.clickable { onSeek(start) } else Modifier
-                    )
-                }
-            }
-        }
-    }
-}
 
 @Composable
 private fun StatCard(label: String, value: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier) {
@@ -1991,19 +1803,6 @@ private fun BrandMark() {
     }
 }
 
-@Composable
-private fun StatusPill(status: String) {
-    val (label, color, background) = when (status) {
-        "succeeded", "local" -> Triple(if (status == "local") "On device" else "Completed", Green, GreenTint)
-        "processing", "queued" -> Triple(if (status == "queued") "Queued" else "Processing", Blue, BlueTint)
-        "upload_pending", "local_saved" -> Triple(if (status == "local_saved") "Sync pending" else "Upload incomplete", Amber, AmberTint)
-        "failed", "cancelled" -> Triple(status.replaceFirstChar { it.uppercase() }, Color(0xFFB33C46), Color(0xFFFFEEEE))
-        else -> Triple(status.replace('_', ' ').replaceFirstChar { it.uppercase() }, Muted, Color(0xFFF2F4F7))
-    }
-    Surface(shape = RoundedCornerShape(50), color = background) {
-        Text(label, modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp), color = color, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
-    }
-}
 
 @Composable
 internal fun InfoMessage(
@@ -2038,20 +1837,6 @@ private fun Footer() {
     }
 }
 
-private fun sourceLabel(item: RecordingItem): String = when {
-    item.isLocalOnly -> "Android · Local"
-    item.source == "web_upload" || item.source == "web" -> "Web"
-    item.source == "android_upload" || item.source == "android" -> "Android"
-    item.source == "android_offline" -> "Android · Local"
-    else -> "External device"
-}
-
-private fun formatDate(value: String): String = try {
-    val parsed = Instant.parse(value)
-    java.text.SimpleDateFormat("MMM d, h:mm a", Locale.getDefault()).format(java.util.Date.from(parsed))
-} catch (_: Exception) {
-    value.take(16).replace('T', ' ')
-}
 
 internal fun formatDuration(durationMs: Int): String {
     val totalSeconds = (durationMs / 1_000).coerceAtLeast(0)
