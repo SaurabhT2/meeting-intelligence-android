@@ -696,9 +696,22 @@ internal fun TimedTranscript(
     matchesOnly: Boolean = false
 ) {
     val filtering = matchesOnly && query.isNotBlank()
+    val hasWordDetails = remember(transcript) { transcript.turns.any { it.words.isNotEmpty() } }
+    var showWordDetails by remember(transcript) { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         transcript.speakersUnavailableNotice?.let {
             Text(it, color = Muted, style = MaterialTheme.typography.labelSmall)
+        }
+        if (hasWordDetails) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("WORD-LEVEL DETAIL", color = Muted, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                    Text("Word timestamps and optional ASR confidence", color = Muted, style = MaterialTheme.typography.labelSmall)
+                }
+                TextButton(onClick = { showWordDetails = !showWordDetails }) {
+                    Text(if (showWordDetails) "Hide" else "Show")
+                }
+            }
         }
         if (transcript.hasSpeakers) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -748,6 +761,39 @@ internal fun TimedTranscript(
                     )
                 }
                 HighlightedText(turn.text, query, Ink, MaterialTheme.typography.bodyMedium)
+                if (showWordDetails && turn.words.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(start = 8.dp, top = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        turn.words.forEach { word ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    SpeakerTranscripts.formatTimestamp(word.startSeconds),
+                                    color = Muted,
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                                Text(
+                                    word.word,
+                                    color = Ink,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                word.probability?.let { probability ->
+                                    Text(
+                                        "ASR " + (probability * 100).toInt() + "%",
+                                        color = Muted,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
