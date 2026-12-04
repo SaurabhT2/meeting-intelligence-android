@@ -1297,13 +1297,3 @@ internal fun formatDuration(durationMs: Int): String {
     return String.format(Locale.getDefault(), "%d:%02d", totalSeconds / 60, totalSeconds % 60)
 }
 
-private fun languageLabel(code: String): String = when (code) {
-    "auto" -> "Auto detect"
-    "en" -> "English"
-    "hi" -> "Hindi"
-    "zh" -> "Chinese"
-    "ja" -> "Japanese"
-    "ko" -> "Korean"
-    else -> code
-}
-
