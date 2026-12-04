@@ -775,8 +775,8 @@ internal fun TimedTranscript(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
-                                    SpeakerTranscripts.formatTimestamp(word.startSeconds) + "–" +
-                                        SpeakerTranscripts.formatTimestamp(word.endSeconds),
+                                    SpeakerTranscripts.formatWordTimestamp(word.startSeconds) + "–" +
+                                        SpeakerTranscripts.formatWordTimestamp(word.endSeconds),
                                     color = Muted,
                                     style = MaterialTheme.typography.labelSmall
                                 )
