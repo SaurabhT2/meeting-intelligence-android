@@ -88,7 +88,7 @@ internal fun SignInScreenView(
 }
 
 @Composable
-private fun BrandMarkView() {
+internal fun BrandMarkView() {
     Box(
         Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(BlueTint),
         contentAlignment = Alignment.Center
