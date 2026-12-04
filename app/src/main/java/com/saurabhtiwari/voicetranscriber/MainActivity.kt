@@ -1723,6 +1723,15 @@ private fun RecordingRow(
                 if (item.isLocalOnly) {
                     Text("On this device · waiting to sync", color = Amber, style = MaterialTheme.typography.labelSmall)
                 }
+                if (!item.progress.terminal && !item.isLocalOnly) {
+                    Text(
+                        item.progress.stage.replaceFirstChar { it.uppercase() } +
+                            (item.progress.percent?.let { " · $it%" } ?: "") +
+                            " · Updated " + item.progress.heartbeatAt,
+                        color = Muted,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
                 if (!item.errorCode.isNullOrBlank()) {
                     Text(item.errorCode, color = Color(0xFFB33C46), style = MaterialTheme.typography.labelSmall)
                 }
