@@ -347,4 +347,6 @@ private fun sourceLabel(item: RecordingItem): String = when {
 private fun formatDate(value: String): String = try {
     val parsed = Instant.parse(value)
     java.text.SimpleDateFormat("MMM d, h:mm a", Locale.getDefault()).format(java.util.Date.from(parsed))
+} catch (_: Exception) {
+    value.take(16).replace('T', ' ')
 }
