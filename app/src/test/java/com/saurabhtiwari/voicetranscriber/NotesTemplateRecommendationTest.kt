@@ -51,7 +51,7 @@ class NotesTemplateRecommendationTest {
     fun ambiguousSignalsDoNotOverrideTheCurrentSelection() {
         assertNull(
             NotesTemplateRecommender.recommend(
-                "Project interview review",
+                "Project review interview",
                 "We discussed the project roadmap and the candidate interview.",
                 templates
             )
