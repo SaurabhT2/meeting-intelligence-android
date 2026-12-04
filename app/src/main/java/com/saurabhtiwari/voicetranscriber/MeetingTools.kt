@@ -768,12 +768,15 @@ internal fun TimedTranscript(
                     ) {
                         turn.words.forEach { word ->
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth().let { row ->
+                                    if (canSeek) row.clickable { onPlayFrom(word.startSeconds) } else row
+                                },
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
-                                    SpeakerTranscripts.formatTimestamp(word.startSeconds),
+                                    SpeakerTranscripts.formatTimestamp(word.startSeconds) + "–" +
+                                        SpeakerTranscripts.formatTimestamp(word.endSeconds),
                                     color = Muted,
                                     style = MaterialTheme.typography.labelSmall
                                 )
