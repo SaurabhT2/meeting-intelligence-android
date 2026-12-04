@@ -535,50 +535,30 @@ private fun MeetingWorkspaceScreen(
             )
         },
         bottomBar = {
-            NavigationBar(containerColor = Color.White) {
-                NavigationBarItem(
-                    selected = vm.tab == WorkspaceTab.OVERVIEW,
-                    onClick = { vm.tab = WorkspaceTab.OVERVIEW },
-                    icon = { androidx.compose.material3.Icon(Icons.Default.GraphicEq, null) },
-                    label = { Text("Overview") }
-                )
-                NavigationBarItem(
-                    selected = vm.tab == WorkspaceTab.TRANSCRIBE,
-                    onClick = { vm.tab = WorkspaceTab.TRANSCRIBE },
-                    icon = { androidx.compose.material3.Icon(Icons.Default.UploadFile, null) },
-                    label = { Text("Transcribe") }
-                )
-                NavigationBarItem(
-                    selected = vm.tab == WorkspaceTab.HISTORY,
-                    onClick = { vm.tab = WorkspaceTab.HISTORY; vm.refreshHistory() },
-                    icon = { androidx.compose.material3.Icon(Icons.Default.LibraryMusic, null) },
-                    label = { Text("My recordings") }
-                )
-                NavigationBarItem(
-                    selected = vm.tab == WorkspaceTab.ACTIONS,
-                    onClick = { vm.tab = WorkspaceTab.ACTIONS; vm.refreshActions() },
-                    icon = { androidx.compose.material3.Icon(Icons.Default.CheckCircle, null) },
-                    label = { Text("My Actions") }
-                )
-                NavigationBarItem(
-                    selected = vm.tab == WorkspaceTab.MEMORY,
-                    onClick = { vm.tab = WorkspaceTab.MEMORY; vm.refreshMemory() },
-                    icon = { androidx.compose.material3.Icon(Icons.Default.AutoAwesome, null) },
-                    label = { Text("Memory") }
-                )
-                NavigationBarItem(
-                    selected = vm.tab == WorkspaceTab.LOCATION,
-                    onClick = { vm.tab = WorkspaceTab.LOCATION },
-                    icon = { androidx.compose.material3.Icon(Icons.Default.Place, null) },
-                    label = { Text("Places") }
-                )
-                NavigationBarItem(
-                    selected = vm.tab == WorkspaceTab.ASK,
-                    onClick = { vm.tab = WorkspaceTab.ASK; vm.refreshHistory() },
-                    icon = { androidx.compose.material3.Icon(Icons.Default.AutoAwesome, null) },
-                    label = { Text("Ask") }
-                )
-            }
+            WorkspaceNavigationBar(
+                selectedTab = vm.tab,
+                onTabSelected = { selected ->
+                    when (selected) {
+                        WorkspaceTab.OVERVIEW, WorkspaceTab.TRANSCRIBE, WorkspaceTab.LOCATION -> vm.tab = selected
+                        WorkspaceTab.HISTORY -> {
+                            vm.tab = selected
+                            vm.refreshHistory()
+                        }
+                        WorkspaceTab.ACTIONS -> {
+                            vm.tab = selected
+                            vm.refreshActions()
+                        }
+                        WorkspaceTab.MEMORY -> {
+                            vm.tab = selected
+                            vm.refreshMemory()
+                        }
+                        WorkspaceTab.ASK -> {
+                            vm.tab = selected
+                            vm.refreshHistory()
+                        }
+                    }
+                }
+            )
         }
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
