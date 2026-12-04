@@ -121,6 +121,17 @@ class LocationContextTest {
     }
 
     @Test
+    fun localTimeHandlesSpringForwardAndFallBackTransitions() {
+        // New York skips 02:00 on 8 March 2026.
+        assertEquals("01:30", formatLocalTime("2026-03-08T06:30:00Z", "America/New_York"))
+        assertEquals("03:30", formatLocalTime("2026-03-08T07:30:00Z", "America/New_York"))
+
+        // The 01:30 wall-clock hour occurs twice when DST ends; both instants stay on the same local time.
+        assertEquals("01:30", formatLocalTime("2026-11-01T05:30:00Z", "America/New_York"))
+        assertEquals("01:30", formatLocalTime("2026-11-01T06:30:00Z", "America/New_York"))
+    }
+
+    @Test
     fun eventWindowMatchesTheApiRules() {
         assertTrue(isValidEventWindow("2026-12-01", "2026-12-03"))
         assertTrue("same day", isValidEventWindow("2026-12-01", "2026-12-01"))
