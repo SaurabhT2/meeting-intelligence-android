@@ -507,7 +507,7 @@ private fun MeetingWorkspaceScreen(
             TopAppBar(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        BrandMark()
+                        BrandMarkView()
                         Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
                             Text("Meeting intelligence", fontWeight = FontWeight.Bold, color = Ink)
                             Text("YOUR WORKSPACE", style = MaterialTheme.typography.labelSmall, color = Muted)
