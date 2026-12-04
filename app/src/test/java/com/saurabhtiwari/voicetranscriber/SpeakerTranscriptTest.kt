@@ -46,6 +46,7 @@ class SpeakerTranscriptTest {
         assertEquals(1, result.turns.size)
         assertEquals(listOf("Hello", "there"), result.turns.single().words.map { it.word })
         assertEquals(0.1, result.turns.single().words.first().startSeconds, 0.0001)
+        assertEquals(0.8, result.turns.single().words.first().endSeconds, 0.0001)
         assertEquals(0.97, result.turns.single().words.first().probability!!, 0.0001)
         assertEquals(0.82, result.turns.single().words.last().probability!!, 0.0001)
     }
