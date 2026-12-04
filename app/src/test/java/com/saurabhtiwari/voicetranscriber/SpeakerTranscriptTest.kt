@@ -132,6 +132,15 @@ class SpeakerTranscriptTest {
     }
 
     @Test
+    fun wordTimestampsKeepMillisecondPrecision() {
+        assertEquals("0:00.125", SpeakerTranscripts.formatWordTimestamp(0.125))
+        assertEquals("1:01.234", SpeakerTranscripts.formatWordTimestamp(61.234))
+        assertEquals("1:01:01.234", SpeakerTranscripts.formatWordTimestamp(3661.234))
+        assertEquals("0:00.000", SpeakerTranscripts.formatWordTimestamp(-4.0))
+        assertEquals("0:00.000", SpeakerTranscripts.formatWordTimestamp(Double.NaN))
+    }
+
+    @Test
     fun labelsAndTimestamps() {
         assertEquals("Speaker 12", SpeakerTranscripts.defaultLabel("speaker_12"))
         assertEquals("Alice", SpeakerTranscripts.defaultLabel("Alice"))
