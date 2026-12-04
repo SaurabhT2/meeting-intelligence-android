@@ -49,9 +49,20 @@ class AudioPlayerController(private val scope: CoroutineScope) {
     private var skipSilence = false
     private var trim: TrimSpec? = null
 
-    /** Loads [file] (no-op if it is already loaded). Playback state updates once the file is prepared. */
-    fun load(file: File) {
-        if (player != null && loadedPath == file.absolutePath) return
+    /** Loads a recording stored on this device. */
+    fun load(file: File) = loadDataSource(file.absolutePath, file.absolutePath)
+
+    /** Loads an authenticated, short-lived HTTPS URL for a synced meeting recording. */
+    fun loadUrl(url: String) {
+        if (!url.startsWith("https://")) {
+            fail("The secure audio URL is invalid.")
+            return
+        }
+        loadDataSource(url, "remote:$url")
+    }
+
+    private fun loadDataSource(dataSource: String, identity: String) {
+        if (player != null && loadedPath == identity) return
         release()
         val mediaPlayer = MediaPlayer()
         try {
@@ -61,7 +72,7 @@ class AudioPlayerController(private val scope: CoroutineScope) {
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build()
             )
-            mediaPlayer.setDataSource(file.absolutePath)
+            mediaPlayer.setDataSource(dataSource)
             mediaPlayer.setOnPreparedListener { ready ->
                 if (player !== ready) return@setOnPreparedListener
                 prepared = true
@@ -82,11 +93,11 @@ class AudioPlayerController(private val scope: CoroutineScope) {
                 mutableState.update { it.copy(playing = false, positionMs = it.durationMs) }
             }
             mediaPlayer.setOnErrorListener { _, _, _ ->
-                fail("This recording could not be played.")
+                fail("This recording could not be played. Reload the secure audio link and try again.")
                 true
             }
             player = mediaPlayer
-            loadedPath = file.absolutePath
+            loadedPath = identity
             mediaPlayer.prepareAsync()
         } catch (error: Exception) {
             mediaPlayer.release()

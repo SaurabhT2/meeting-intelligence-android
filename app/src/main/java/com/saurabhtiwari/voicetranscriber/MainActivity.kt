@@ -1578,7 +1578,7 @@ private fun HistoryContent(
                             onClick = tools.onPrepareAudioDownload,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Prepare original audio download")
+                            Text("Load secure audio for playback")
                         }
                         tools.meetingAudioDownloadUrl?.let { downloadUrl ->
                             val context = LocalContext.current
@@ -1590,7 +1590,7 @@ private fun HistoryContent(
                                 },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("Open secure audio link (expires in 15 minutes)")
+                                Text("Open secure audio outside the app (expires in 15 minutes)")
                             }
                         }
                     }

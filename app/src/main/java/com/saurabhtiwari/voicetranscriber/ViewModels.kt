@@ -356,15 +356,18 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         val meetingId = currentMeeting?.meetingId ?: return
         viewModelScope.launch {
             try {
-                meetingAudioDownloadUrl = backend.getMeetingAudioDownload(meetingId).optString("url")
-                    .takeIf { it.isNotBlank() }
-                if (meetingAudioDownloadUrl == null) {
-                    errorMessage = "Original audio is not available for download."
+                val url = backend.getMeetingAudioDownload(meetingId).optString("url")
+                    .takeIf { it.startsWith("https://") }
+                meetingAudioDownloadUrl = url
+                if (url == null) {
+                    errorMessage = "Original audio is not available for playback."
+                    return@launch
                 }
+                player.loadUrl(url)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                errorMessage = describe(error, "Original audio could not be prepared for download.")
+                errorMessage = describe(error, "Original audio could not be prepared for playback.")
             }
         }
     }
