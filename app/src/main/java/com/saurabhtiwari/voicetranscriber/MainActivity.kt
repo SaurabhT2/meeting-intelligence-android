@@ -142,7 +142,7 @@ class MainActivity : ComponentActivity() {
                 val signedIn = auth.session
                 when {
                     auth.restoring -> LoadingScreen("Opening your workspace…")
-                    signedIn == null -> SignInScreen(
+                    signedIn == null -> SignInScreenView(
                         busy = auth.busy,
                         message = auth.message,
                         error = auth.error,
@@ -415,62 +415,6 @@ private fun AskMeetingsContent(backend: WorkspaceBackend) {
                         androidx.compose.material3.HorizontalDivider()
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SignInScreen(
-    busy: Boolean,
-    message: String,
-    error: String,
-    onSendLink: (String) -> Unit
-) {
-    var email by remember { mutableStateOf("") }
-    Box(
-        modifier = Modifier.fillMaxSize().background(Color.White),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).clip(RoundedCornerShape(18.dp))
-                .background(Color.White).padding(6.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            BrandMark()
-            Text("PRIVATE MEETING WORKSPACE", color = Muted, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-            Text(
-                "Every conversation,\nmade useful.",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.ExtraBold,
-                color = Ink
-            )
-            Text(
-                "Sign in to keep your recordings, transcripts and meeting notes together across devices.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = Muted
-            )
-            OutlinedTextField(
-                value = email,
-                onValueChange = { email = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Work email") },
-                singleLine = true
-            )
-            Button(
-                onClick = { onSendLink(email.trim()) },
-                enabled = !busy && email.contains("@") && email.contains("."),
-                modifier = Modifier.fillMaxWidth().height(48.dp),
-                shape = RoundedCornerShape(10.dp)
-            ) {
-                if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
-                else Text("Email me a sign-in link", fontWeight = FontWeight.SemiBold)
-            }
-            if (message.isNotBlank()) InfoMessage(message, GreenTint, Green)
-            if (error.isNotBlank()) InfoMessage(error, Color(0xFFFFEEEE), Color(0xFFB33C46))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                androidx.compose.material3.Icon(Icons.Default.Lock, null, tint = Green, modifier = Modifier.size(15.dp))
-                Text("Authenticated access · Private audio · Your own workspace", color = Muted, style = MaterialTheme.typography.labelSmall)
             }
         }
     }
@@ -1792,17 +1736,6 @@ private fun PanelHeading(
         Text(tag, style = MaterialTheme.typography.labelSmall, color = Muted, maxLines = 1)
     }
 }
-
-@Composable
-private fun BrandMark() {
-    Box(
-        Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(BlueTint),
-        contentAlignment = Alignment.Center
-    ) {
-        androidx.compose.material3.Icon(Icons.Default.GraphicEq, null, tint = Blue, modifier = Modifier.size(18.dp))
-    }
-}
-
 
 @Composable
 internal fun InfoMessage(
