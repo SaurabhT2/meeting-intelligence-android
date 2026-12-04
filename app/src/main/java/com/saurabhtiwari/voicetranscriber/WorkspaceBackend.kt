@@ -316,7 +316,7 @@ class WorkspaceBackend(context: Context) : OfflineTranscriptSyncBackend {
             .buildUpon()
             .appendQueryParameter(
                 "select",
-                "id,status,source,filename,created_at,meeting_id,transcript_id,error_code"
+                "id,status,source,filename,created_at,updated_at,meeting_id,transcript_id,error_code"
             )
             .appendQueryParameter("owner_id", "eq.$userId")
             .appendQueryParameter("order", "created_at.desc")
@@ -358,7 +358,8 @@ class WorkspaceBackend(context: Context) : OfflineTranscriptSyncBackend {
                 createdAt = row.optString("created_at"),
                 meetingId = meetingId,
                 transcriptId = row.optNullableString("transcript_id"),
-                errorCode = row.optNullableString("error_code")
+                errorCode = row.optNullableString("error_code"),
+                updatedAt = row.optNullableString("updated_at")
             )
         }
         for (index in 0 until meetings.length()) {
@@ -1888,13 +1889,25 @@ class WorkspaceBackend(context: Context) : OfflineTranscriptSyncBackend {
         completedAt = optNullableString("completed_at")
     )
 
-    private fun JSONObject.toCloudJob() = CloudJob(
-        jobId = optString("job_id"),
-        status = optString("status"),
-        meetingId = optNullableString("meeting_id"),
-        transcriptId = optNullableString("transcript_id"),
-        errorCode = optNullableString("error_code")
-    )
+    private fun JSONObject.toCloudJob(): CloudJob {
+        val progressRow = optJSONObject("progress")
+        val progress = progressRow?.let { row ->
+            TranscriptionProgress(
+                stage = row.optString("stage"),
+                percent = if (row.isNull("percent")) null else row.optInt("percent"),
+                heartbeatAt = row.optString("heartbeat_at"),
+                terminal = row.optBoolean("terminal")
+            )
+        }
+        return CloudJob(
+            jobId = optString("job_id"),
+            status = optString("status"),
+            meetingId = optNullableString("meeting_id"),
+            transcriptId = optNullableString("transcript_id"),
+            errorCode = optNullableString("error_code"),
+            progress = progress
+        )
+    }
 
     private fun JSONObject.toMeetingDetail() = MeetingDetail(
         meetingId = optString("meeting_id"),
