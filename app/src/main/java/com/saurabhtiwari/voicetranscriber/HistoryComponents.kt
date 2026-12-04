@@ -323,7 +323,7 @@ internal fun NotesContent(notes: JSONObject, onSeek: ((Double) -> Unit)?) {
 }
 
 @Composable
-private fun StatusPill(status: String) {
+internal fun StatusPill(status: String) {
     val (label, color, background) = when (status) {
         "succeeded", "local" -> Triple(if (status == "local") "On device" else "Completed", Green, GreenTint)
         "processing", "queued" -> Triple(if (status == "queued") "Queued" else "Processing", Blue, BlueTint)
