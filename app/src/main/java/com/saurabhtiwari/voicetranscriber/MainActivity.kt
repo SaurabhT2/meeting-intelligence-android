@@ -1800,9 +1800,6 @@ private fun Footer() {
 }
 
 
-    value.take(16).replace('T', ' ')
-}
-
 internal fun formatDuration(durationMs: Int): String {
     val totalSeconds = (durationMs / 1_000).coerceAtLeast(0)
     return String.format(Locale.getDefault(), "%d:%02d", totalSeconds / 60, totalSeconds % 60)
