@@ -168,8 +168,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleAuthLink(source: Intent?): Boolean {
-        val link = source?.data ?: return false
-        if (link.scheme != "meetingworkspace" || link.host != "auth") return false
+        val link = AuthCallbackUri.extract(source?.dataString)?.let(Uri::parse) ?: return false
         setIntent(Intent(source).setData(null)) // consume so it can never be replayed
         auth.completeSignIn(link)
         return true

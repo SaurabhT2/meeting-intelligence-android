@@ -75,8 +75,9 @@ class AndroidManifestContractTest {
     }
 
     @Test
-    fun authCallbackDeepLinkUsesTheRegisteredPrivateSchemeAndPath() {
-        val filters = manifest().nodes("intent-filter")
+    fun authCallbackDeepLinkUsesTheRegisteredPrivateSchemeAndSingleTopActivity() {
+        val root = manifest()
+        val filters = root.nodes("intent-filter")
         var found = false
         for (i in 0 until filters.length) {
             val filter = filters.item(i) as Element
@@ -90,6 +91,13 @@ class AndroidManifestContractTest {
             }
         }
         assertTrue("meetingworkspace://auth/callback", found)
+
+        val activities = root.nodes("activity")
+        val mainActivity = (0 until activities.length)
+            .map { activities.item(it) as Element }
+            .firstOrNull { it.attribute("name") == ".MainActivity" }
+        assertNotNull("MainActivity declaration", mainActivity)
+        assertEquals("singleTop", mainActivity!!.attribute("launchMode"))
     }
 
     @Test
