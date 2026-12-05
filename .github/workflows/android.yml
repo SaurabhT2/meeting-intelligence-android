@@ -114,14 +114,18 @@ jobs:
       - name: Diagnose NDK linker resolution
         shell: pwsh
         run: |
-          $ndkBin = Join-Path $env:ANDROID_HOME 'ndk\\28.0.13004108\\toolchains\\llvm\\prebuilt\\windows-x86_64\\bin'
+          $ndkBin = Join-Path $env:ANDROID_HOME 'ndk\28.0.13004108\toolchains\llvm\prebuilt\windows-x86_64\bin'
           $clang = Join-Path $ndkBin 'clang++.exe'
           $lld = Join-Path $ndkBin 'ld.lld.exe'
           if (!(Test-Path $clang)) { throw "NDK clang++ missing: $clang" }
           if (!(Test-Path $lld)) { throw "NDK ld.lld missing: $lld" }
+          # Make the pinned NDK tools discoverable by clang's driver and the diagnostic.
+          $env:PATH = "$ndkBin;$env:PATH"
           Write-Host "NDK bin: $ndkBin"
-          Write-Host 'PATH linker resolution:'
-          Get-Command ld.lld.exe -All | Format-List Source,Path,Version
+          Write-Host 'PATH linker resolution after prepending the pinned NDK:'
+          $linkerCommands = Get-Command ld.lld.exe -All -ErrorAction SilentlyContinue
+          if (!$linkerCommands) { throw "ld.lld.exe was not discoverable after adding $ndkBin to PATH" }
+          $linkerCommands | Format-List Source,Path,Version
           Write-Host 'NDK clang version:'
           & $clang --version
           Write-Host 'NDK bundled linker version:'
