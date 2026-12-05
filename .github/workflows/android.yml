@@ -180,11 +180,27 @@ jobs:
           }
           $localProperties = 'local.properties'
           if (Test-Path $localProperties) {
-            $ndkOverride = Select-String -Path $localProperties -Pattern '^ndk\.dir\s*='
+            Write-Host 'Runner local.properties native-toolchain settings:'
+            Get-Content $localProperties | Where-Object { $_ -match '^\s*(ndk\.dir|sdk\.dir)\s*=' } |
+              ForEach-Object { Write-Host $_ }
+            $ndkOverride = Select-String -Path $localProperties -Pattern '^\s*ndk\.dir\s*='
             if ($ndkOverride) {
-              throw "local.properties overrides the pinned NDK: $($ndkOverride.Line)"
+              $configuredNdk = ($ndkOverride.Line -split '=', 2)[1].Trim().Replace('\:', ':')
+              $expectedNdk = [System.IO.Path]::GetFullPath((Join-Path $env:ANDROID_HOME 'ndk\28.0.13004108'))
+              if ([System.IO.Path]::GetFullPath($configuredNdk) -ine $expectedNdk) {
+                throw "local.properties ndk.dir conflicts with pinned NDK. Expected '$expectedNdk', found '$configuredNdk'."
+              }
             }
+          } else {
+            Write-Host 'Runner local.properties: absent (Android SDK/NDK paths must resolve from environment and Gradle DSL).'
           }
+
+          Write-Host 'App module ndkVersion declarations:'
+          Select-String -Path 'app/build.gradle.kts' -Pattern 'ndkVersion|abiFilters' |
+            ForEach-Object { Write-Host $_.Line }
+          Write-Host 'Whisper library ndkVersion declarations before pin enforcement:'
+          Select-String -Path (Join-Path $whisper 'build.gradle') -Pattern 'ndkVersion|abiFilters' |
+            ForEach-Object { Write-Host $_.Line }
 
           # The upstream whisper.cpp submodule hard-codes NDK 25 in the
           # whisperlib Android library module. Gradle's root-project override
@@ -258,13 +274,32 @@ jobs:
             if ([System.IO.Path]::GetFullPath($resolvedLinker) -ine $expectedLinker) {
               throw "Gradle/CMake would not resolve the pinned NDK linker. Expected '$expectedLinker', found '$resolvedLinker'."
             }
-            & .\gradlew.bat connectedDebugAndroidTest -PwhisperAbis=x86_64
-            if ($LASTEXITCODE -ne 0) { throw "Instrumentation tests failed with exit code $LASTEXITCODE" }
+            Write-Host 'Running connectedDebugAndroidTest with Gradle --info to capture the effective CMake/NDK arguments.'
+            Write-Host "Requested Whisper ABI: x86_64"
+            & .\gradlew.bat connectedDebugAndroidTest -PwhisperAbis=x86_64 --info
+            $gradleExitCode = $LASTEXITCODE
+            if ($gradleExitCode -ne 0) {
+              throw "Instrumentation tests failed with original Gradle exit code $gradleExitCode"
+            }
           }
           finally {
+            # Cleanup is best-effort and must never replace the Gradle/test failure.
             if ($emulatorProcess) {
-              if ($serial) { & adb -s $serial emu kill }
-              if (!$?) { Stop-Process -Id $emulatorProcess.Id -Force -ErrorAction SilentlyContinue }
+              if ($serial) {
+                try {
+                  & adb -s $serial emu kill
+                  $adbKillExitCode = $LASTEXITCODE
+                  if ($adbKillExitCode -ne 0) {
+                    Write-Warning "adb emu kill returned $adbKillExitCode; stopping the launched emulator process."
+                    Stop-Process -Id $emulatorProcess.Id -Force -ErrorAction SilentlyContinue
+                  }
+                } catch {
+                  Write-Warning "Could not stop emulator through ADB: $($_.Exception.Message)"
+                  Stop-Process -Id $emulatorProcess.Id -Force -ErrorAction SilentlyContinue
+                }
+              } else {
+                Stop-Process -Id $emulatorProcess.Id -Force -ErrorAction SilentlyContinue
+              }
             }
           }
       - name: Upload instrumentation test reports
