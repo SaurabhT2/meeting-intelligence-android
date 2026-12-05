@@ -74,3 +74,18 @@ subprojects {
         }
     }
 }
+
+// Upstream whisperlib declares NDK 25.2.9519653 inside its own build.gradle.
+// A subprojects/plugins.withId callback runs before that declaration, so an
+// afterEvaluate callback registered there is not late enough. Enforce the
+// toolchain only after every project has completed evaluation, before AGP
+// configures the externalNativeBuild tasks.
+gradle.projectsEvaluated {
+    val whisperProject = project(":whisperlib")
+    val android = whisperProject.extensions.findByType(
+        com.android.build.gradle.LibraryExtension::class.java
+    ) ?: error("Whisper Android library plugin was not configured.")
+
+    android.ndkVersion = "28.0.13004108"
+    logger.lifecycle("Whisper native build pinned to Android NDK ${android.ndkVersion}")
+}
