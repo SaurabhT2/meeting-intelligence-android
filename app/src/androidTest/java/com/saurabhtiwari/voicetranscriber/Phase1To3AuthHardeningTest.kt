@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -18,8 +19,8 @@ class Phase1To3AuthHardeningTest {
 
     private fun waitForSignIn() {
         compose.waitUntil(timeoutMillis = 20_000) {
-            compose.onNodeWithText("PRIVATE MEETING WORKSPACE")
-                .fetchSemanticsNode().let { true }
+            compose.onAllNodesWithText("PRIVATE MEETING WORKSPACE")
+                .fetchSemanticsNodes().isNotEmpty()
         }
     }
 
