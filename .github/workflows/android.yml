@@ -111,6 +111,31 @@ jobs:
           $revision = ($revisionLine.Line -split '=', 2)[1].Trim()
           if ($revision -ne '28.0.13004108') { throw "Expected NDK 28.0.13004108 but found '$revision'." }
           Write-Host "Verified Android NDK $revision at $ndk"
+      - name: Clear stale Whisper native build configuration
+        shell: pwsh
+        run: |
+          # The self-hosted runner persists its workspace. CMake caches retain
+          # the old NDK path even after Gradle's final evaluated ndkVersion changes.
+          $whisper = 'third_party/whisper.cpp/examples/whisper.android/lib'
+          $stalePaths = @(
+            (Join-Path $whisper '.cxx'),
+            (Join-Path $whisper 'build/intermediates/cxx'),
+            'app/.cxx',
+            'app/build/intermediates/cxx'
+          )
+          foreach ($path in $stalePaths) {
+            if (Test-Path $path) {
+              Remove-Item $path -Recurse -Force
+              Write-Host "Removed stale native build cache: $path"
+            }
+          }
+          $localProperties = 'local.properties'
+          if (Test-Path $localProperties) {
+            $ndkOverride = Select-String -Path $localProperties -Pattern '^ndk\.dir\s*='
+            if ($ndkOverride) {
+              throw "local.properties overrides the pinned NDK: $($ndkOverride.Line)"
+            }
+          }
       - name: Boot or detect Samvad emulator and run instrumentation tests
         shell: pwsh
         run: |
