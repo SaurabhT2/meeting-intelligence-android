@@ -33,7 +33,7 @@ class Phase1To3AuthHardeningTest {
         compose.activityRule.scenario.onActivity { activity ->
             val callbackIntent = Intent(Intent.ACTION_VIEW, Uri.parse(uri))
                 .setClass(activity, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             activity.startActivity(callbackIntent)
         }
     }
