@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
+@Composable
 internal fun AskMeetingsContent(backend: WorkspaceBackend) {
     var question by remember { mutableStateOf("") }
     var meetingId by remember { mutableStateOf("") }
