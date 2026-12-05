@@ -38,8 +38,13 @@ subprojects {
         plugins.withId("com.android.library") {
             dependencies.add("implementation", "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
             extensions.findByType(com.android.build.gradle.LibraryExtension::class.java)?.apply {
-                // Use a current NDK for 16 KB page-size compatibility.
+                // Set early for IDE/model consumers; upstream whisperlib declares NDK 25
+                // later in its own build.gradle, so enforce the pinned NDK again after evaluation.
                 ndkVersion = "28.0.13004108"
+                afterEvaluate {
+                    extensions.findByType(com.android.build.gradle.LibraryExtension::class.java)
+                        ?.ndkVersion = "28.0.13004108"
+                }
                 defaultConfig {
                     // Build only the ABIs we ship (the library would otherwise build all of them).
                     ndk {
