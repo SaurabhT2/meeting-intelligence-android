@@ -111,6 +111,30 @@ jobs:
           $revision = ($revisionLine.Line -split '=', 2)[1].Trim()
           if ($revision -ne '28.0.13004108') { throw "Expected NDK 28.0.13004108 but found '$revision'." }
           Write-Host "Verified Android NDK $revision at $ndk"
+
+          # The self-hosted runner keeps its SDK between jobs. Validate the
+          # actual ELF linker flags required by Android API 26; source.properties
+          # alone cannot detect a stale or damaged NDK payload.
+          $ndkBin = Join-Path $ndk 'toolchains\llvm\prebuilt\windows-x86_64\bin'
+          $clang = Join-Path $ndkBin 'clang++.exe'
+          $probeSource = Join-Path $env:TEMP 'ndk-linker-smoke.cpp'
+          $probeOutput = Join-Path $env:TEMP 'ndk-linker-smoke'
+          Set-Content -Path $probeSource -Value 'int main() { return 0; }'
+          $env:PATH = "$ndkBin;$env:PATH"
+          & $clang '--target=aarch64-linux-android26' $probeSource '-o' $probeOutput '-Wl,--no-rosegment' '-Wl,--no-undefined-version'
+          if ($LASTEXITCODE -ne 0) {
+            Write-Warning "Pinned NDK linker smoke test failed; reinstalling the exact NDK package once."
+            & $sdkmanager --uninstall "ndk;28.0.13004108"
+            if ($LASTEXITCODE -ne 0) { throw "Could not uninstall the existing NDK 28.0.13004108 package." }
+            & $sdkmanager --install "ndk;28.0.13004108"
+            if ($LASTEXITCODE -ne 0) { throw "Could not reinstall NDK 28.0.13004108." }
+            $ndkBin = Join-Path $ndk 'toolchains\llvm\prebuilt\windows-x86_64\bin'
+            $clang = Join-Path $ndkBin 'clang++.exe'
+            $env:PATH = "$ndkBin;$env:PATH"
+            & $clang '--target=aarch64-linux-android26' $probeSource '-o' $probeOutput '-Wl,--no-rosegment' '-Wl,--no-undefined-version'
+            if ($LASTEXITCODE -ne 0) { throw "Fresh NDK 28.0.13004108 still rejects Android linker flags; refusing to weaken linker hardening." }
+          }
+          Write-Host "NDK linker smoke test passed with --no-rosegment and --no-undefined-version."
       - name: Diagnose NDK linker resolution
         shell: pwsh
         run: |
