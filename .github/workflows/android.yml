@@ -108,68 +108,8 @@ jobs:
           $ndk = Join-Path $sdk 'ndk\28.0.13004108'
           $sourceProperties = Join-Path $ndk 'source.properties'
           if (!(Test-Path $sourceProperties)) { throw "Pinned NDK 28.0.13004108 was not installed at $ndk" }
-          $revision = (Select-String -Path $sourceProperties -Pattern '^Pkg.Revision\s*=\s*(.+)
-      - name: Boot or detect Samvad emulator and run instrumentation tests
-        shell: pwsh
-        run: |
-          $emulatorProcess = $null
-          $serial = $null
-          try {
-            $online = & adb devices | Select-String -Pattern '^emulator-\d+\s+device$' | Select-Object -First 1
-            if ($online) {
-              $serial = (($online.ToString() -split '\s+')[0])
-              Write-Host "Using already-running emulator $serial"
-            } else {
-              $avd = 'Medium_Phone_API_36.0'
-              $emulatorExe = Join-Path $env:ANDROID_HOME 'emulator\emulator.exe'
-              if (!(Test-Path $emulatorExe)) { throw "Android emulator executable not found: $emulatorExe" }
-              $avdList = & $emulatorExe -list-avds
-              if ($avdList -notcontains $avd) { throw "Required Samvad AVD '$avd' is not installed." }
-              $emulatorProcess = Start-Process -FilePath $emulatorExe -ArgumentList @('-avd', $avd, '-gpu', 'host', '-no-snapshot-load', '-no-window', '-no-audio', '-no-boot-anim') -PassThru
-              Write-Host "Started emulator process $($emulatorProcess.Id)"
-              $deadline = (Get-Date).AddMinutes(4)
-              while ((Get-Date) -lt $deadline) {
-                Start-Sleep -Seconds 5
-                $online = & adb devices | Select-String -Pattern '^emulator-\d+\s+device$' | Select-Object -First 1
-                if ($online) {
-                  $serial = (($online.ToString() -split '\s+')[0])
-                  break
-                }
-              }
-              if (!$serial) { throw "Samvad emulator did not become available through ADB within four minutes." }
-            }
-
-            $bootDeadline = (Get-Date).AddMinutes(4)
-            $booted = $false
-            while ((Get-Date) -lt $bootDeadline) {
-              $bootState = (& adb -s $serial shell getprop sys.boot_completed 2>$null | Out-String).Trim()
-              if ($bootState -eq '1') { $booted = $true; break }
-              Start-Sleep -Seconds 5
-            }
-            if (!$booted) { throw "Emulator $serial did not finish booting." }
-
-            & adb -s $serial shell settings put global window_animation_scale 0
-            & adb -s $serial shell settings put global transition_animation_scale 0
-            & adb -s $serial shell settings put global animator_duration_scale 0
-            & .\gradlew.bat connectedDebugAndroidTest -PwhisperAbis=x86_64
-            if ($LASTEXITCODE -ne 0) { throw "Instrumentation tests failed with exit code $LASTEXITCODE" }
-          }
-          finally {
-            if ($emulatorProcess) {
-              if ($serial) { & adb -s $serial emu kill }
-              if (!$?) { Stop-Process -Id $emulatorProcess.Id -Force -ErrorAction SilentlyContinue }
-            }
-          }
-      - name: Upload instrumentation test reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: samvad-android-emulator-test-reports
-          path: |
-            app/build/reports/androidTests/connected/**
-            app/build/outputs/androidTest-results/connected/**
-          if-no-files-found: warn
-).Matches.Groups[1].Value.Trim()
+          $revisionLine = Select-String -Path $sourceProperties -Pattern '^Pkg.Revision\s*=' | Select-Object -First 1
+          $revision = ($revisionLine.Line -split '=', 2)[1].Trim()
           if ($revision -ne '28.0.13004108') { throw "Expected NDK 28.0.13004108 but found '$revision'." }
           Write-Host "Verified Android NDK $revision at $ndk"
       - name: Boot or detect Samvad emulator and run instrumentation tests
