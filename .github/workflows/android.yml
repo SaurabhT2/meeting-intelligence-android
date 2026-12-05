@@ -116,6 +116,9 @@ jobs:
           # actual ELF linker flags required by Android API 26; source.properties
           # alone cannot detect a stale or damaged NDK payload.
           $ndkBin = Join-Path $ndk 'toolchains\llvm\prebuilt\windows-x86_64\bin'
+          # GitHub Actions steps use separate processes. Persist the NDK linker
+          # directory so the later Gradle/CMake step resolves this exact ld.lld.
+          "$ndkBin" | Out-File -FilePath $env:GITHUB_PATH -Append
           $clang = Join-Path $ndkBin 'clang++.exe'
           $probeSource = Join-Path $env:TEMP 'ndk-linker-smoke.cpp'
           $probeOutput = Join-Path $env:TEMP 'ndk-linker-smoke'
@@ -248,6 +251,13 @@ jobs:
             & adb -s $serial shell settings put global window_animation_scale 0
             & adb -s $serial shell settings put global transition_animation_scale 0
             & adb -s $serial shell settings put global animator_duration_scale 0
+            $ndkBin = Join-Path $env:ANDROID_HOME 'ndk\28.0.13004108\toolchains\llvm\prebuilt\windows-x86_64\bin'
+            $expectedLinker = [System.IO.Path]::GetFullPath((Join-Path $ndkBin 'ld.lld.exe'))
+            $resolvedLinker = (Get-Command ld.lld.exe -ErrorAction Stop).Source
+            Write-Host "CMake linker resolution: $resolvedLinker"
+            if ([System.IO.Path]::GetFullPath($resolvedLinker) -ine $expectedLinker) {
+              throw "Gradle/CMake would not resolve the pinned NDK linker. Expected '$expectedLinker', found '$resolvedLinker'."
+            }
             & .\gradlew.bat connectedDebugAndroidTest -PwhisperAbis=x86_64
             if ($LASTEXITCODE -ne 0) { throw "Instrumentation tests failed with exit code $LASTEXITCODE" }
           }
