@@ -15,7 +15,7 @@ class RecordingPermissionContractTest {
         while (directory != null) {
             val candidate = File(
                 directory,
-                "app/src/main/java/com/saurabhtiwari/voicetranscriber/MainActivity.kt"
+                "app/src/main/java/com/saurabhtiwari/voicetranscriber/WorkspaceRootScreen.kt"
             )
             if (candidate.isFile) return candidate.readText()
             directory = directory.parentFile
