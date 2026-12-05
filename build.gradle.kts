@@ -87,5 +87,16 @@ gradle.projectsEvaluated {
     ) ?: error("Whisper Android library plugin was not configured.")
 
     android.ndkVersion = "28.0.13004108"
-    logger.lifecycle("Whisper native build pinned to Android NDK ${android.ndkVersion}")
+    logger.lifecycle(
+        "Whisper native configuration: ndkVersion=${android.ndkVersion}, " +
+            "abiFilters=${android.defaultConfig.ndk.abiFilters}"
+    )
+
+    val appAndroid = project(":app").extensions.findByType(
+        com.android.build.gradle.AppExtension::class.java
+    ) ?: error("Application Android plugin was not configured.")
+    logger.lifecycle(
+        "App native configuration: ndkVersion=${appAndroid.ndkVersion}, " +
+            "abiFilters=${appAndroid.defaultConfig.ndk.abiFilters}"
+    )
 }
