@@ -55,6 +55,13 @@ jobs:
     needs: build
     runs-on: [self-hosted, Windows, X64]
     timeout-minutes: 60
+    # Git for Windows otherwise fails to checkout long paths in the recursive
+    # whisper.cpp submodule on the Samvad runner. Environment-based Git config
+    # is inherited by actions/checkout before any workflow step can run.
+    env:
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: core.longpaths
+      GIT_CONFIG_VALUE_0: "true"
     steps:
       - uses: actions/checkout@v4
         with:
