@@ -127,7 +127,7 @@ jobs:
           Write-Host 'NDK bundled linker version:'
           & $lld --version
           Write-Host 'Clang driver linker selection for Android API 26:'
-          & $clang -### --target=aarch64-linux-android26 -x c++ NUL -o (Join-Path $env:TEMP 'ndk-linker-probe.exe') -Wl,--no-rosegment -Wl,--no-undefined-version 2>&1
+          & $clang '-###' '--target=aarch64-linux-android26' '-x' 'c++' 'NUL' '-o' (Join-Path $env:TEMP 'ndk-linker-probe.exe') '-Wl,--no-rosegment' '-Wl,--no-undefined-version' 2>&1
           if ($LASTEXITCODE -ne 0) { throw "NDK linker diagnostic failed with exit code $LASTEXITCODE" }
       - name: Clear stale Whisper native build configuration
         shell: pwsh
