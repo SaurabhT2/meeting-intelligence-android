@@ -111,6 +111,24 @@ jobs:
           $revision = ($revisionLine.Line -split '=', 2)[1].Trim()
           if ($revision -ne '28.0.13004108') { throw "Expected NDK 28.0.13004108 but found '$revision'." }
           Write-Host "Verified Android NDK $revision at $ndk"
+      - name: Diagnose NDK linker resolution
+        shell: pwsh
+        run: |
+          $ndkBin = Join-Path $env:ANDROID_HOME 'ndk\\28.0.13004108\\toolchains\\llvm\\prebuilt\\windows-x86_64\\bin'
+          $clang = Join-Path $ndkBin 'clang++.exe'
+          $lld = Join-Path $ndkBin 'ld.lld.exe'
+          if (!(Test-Path $clang)) { throw "NDK clang++ missing: $clang" }
+          if (!(Test-Path $lld)) { throw "NDK ld.lld missing: $lld" }
+          Write-Host "NDK bin: $ndkBin"
+          Write-Host 'PATH linker resolution:'
+          Get-Command ld.lld.exe -All | Format-List Source,Path,Version
+          Write-Host 'NDK clang version:'
+          & $clang --version
+          Write-Host 'NDK bundled linker version:'
+          & $lld --version
+          Write-Host 'Clang driver linker selection for Android API 26:'
+          & $clang -### --target=aarch64-linux-android26 -x c++ NUL -o (Join-Path $env:TEMP 'ndk-linker-probe.exe') -Wl,--no-rosegment -Wl,--no-undefined-version 2>&1
+          if ($LASTEXITCODE -ne 0) { throw "NDK linker diagnostic failed with exit code $LASTEXITCODE" }
       - name: Clear stale Whisper native build configuration
         shell: pwsh
         run: |
