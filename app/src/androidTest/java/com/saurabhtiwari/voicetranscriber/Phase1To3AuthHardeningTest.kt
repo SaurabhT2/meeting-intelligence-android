@@ -97,7 +97,7 @@ class Phase1To3AuthHardeningTest {
     }
 
     @Test
-    fun signOutClearsPendingPkceVerifierAndRejectsCallbackReplay() = runBlocking {
+    fun signOutClearsPendingPkceVerifierAndRejectsCallbackReplay(): Unit = runBlocking {
         waitForSignIn()
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val verifierStore = PkceVerifierStore(context)
