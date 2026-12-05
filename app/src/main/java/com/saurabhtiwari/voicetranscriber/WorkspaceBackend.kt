@@ -300,6 +300,7 @@ class WorkspaceBackend(context: Context) : OfflineTranscriptSyncBackend {
             // Best effort: signing out must work offline too.
         } finally {
             sessions.invalidate()
+            pkceStore.clear()
         }
     }
 
