@@ -136,6 +136,30 @@ jobs:
               throw "local.properties overrides the pinned NDK: $($ndkOverride.Line)"
             }
           }
+
+          # The upstream whisper.cpp submodule hard-codes NDK 25 in the
+          # whisperlib Android library module. Gradle's root-project override
+          # changes the reported DSL value too late for AGP's CMake arguments.
+          # Patch that declaration before Gradle configures the native build.
+          $whisperGradle = Join-Path $whisper 'build.gradle'
+          if (!(Test-Path $whisperGradle)) {
+            throw "Whisper Android library build.gradle not found: $whisperGradle"
+          }
+          $whisperBuild = Get-Content $whisperGradle -Raw
+          $oldNdk = 'ndkVersion "25.2.9519653"'
+          $newNdk = 'ndkVersion "28.0.13004108"'
+          if ($whisperBuild.Contains($oldNdk)) {
+            $whisperBuild = $whisperBuild.Replace($oldNdk, $newNdk)
+            Set-Content -Path $whisperGradle -Value $whisperBuild -NoNewline
+            Write-Host "Patched upstream whisperlib NDK declaration to 28.0.13004108"
+          } elseif (!$whisperBuild.Contains($newNdk)) {
+            throw "Whisper NDK declaration changed unexpectedly; refusing an unverified native build."
+          } else {
+            Write-Host "Whisper submodule already declares NDK 28.0.13004108"
+          }
+          if (!(Select-String -Path $whisperGradle -Pattern '^\s*ndkVersion\s+"28\.0\.13004108"')) {
+            throw "Whisper library NDK 28 pin was not applied."
+          }
       - name: Boot or detect Samvad emulator and run instrumentation tests
         shell: pwsh
         run: |
