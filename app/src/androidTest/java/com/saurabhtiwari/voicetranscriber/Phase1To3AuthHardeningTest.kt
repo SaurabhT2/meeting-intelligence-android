@@ -95,7 +95,6 @@ class Phase1To3AuthHardeningTest {
         }
         compose.onNodeWithText("PRIVATE MEETING WORKSPACE").assertIsDisplayed()
     }
-}
 
     @Test
     fun signOutClearsPendingPkceVerifierAndRejectsCallbackReplay() = runBlocking {
@@ -115,3 +114,4 @@ class Phase1To3AuthHardeningTest {
         }
         compose.onNodeWithText("PRIVATE MEETING WORKSPACE").assertIsDisplayed()
     }
+}
