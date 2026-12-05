@@ -288,7 +288,7 @@ internal fun InfoMessage(
 }
 
 @Composable
-private fun Footer() {
+internal fun Footer() {
     Row(
         Modifier.fillMaxWidth().padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
