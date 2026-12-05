@@ -31,10 +31,7 @@ class Phase1To3AuthHardeningTest {
 
     private fun callback(uri: String) {
         compose.activityRule.scenario.onActivity { activity ->
-            InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(
-                activity,
-                Intent(Intent.ACTION_VIEW, Uri.parse(uri))
-            )
+            activity.onNewIntent(Intent(Intent.ACTION_VIEW, Uri.parse(uri)))
         }
     }
 
