@@ -36,7 +36,8 @@ data class TranscriptionState(
 /**
  * On-device transcription that does not depend on any screen. It runs in an application-scoped
  * coroutine under a foreground service, so rotating the phone, leaving the app or swiping it
- * away does not cancel a long transcription, and the result is saved and synced by itself.
+ * away does not cancel a long transcription. The owner can explicitly keep the result local-only
+ * or allow the transcript to sync to the shared workspace.
  */
 class LocalTranscriber(context: Context, private val store: LocalMeetingStore) {
     private val appContext = context.applicationContext
