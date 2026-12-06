@@ -1483,11 +1483,13 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
 
     // ---- meeting notes ---------------------------------------------------------------------
 
-    fun loadNotes() = runNotes(generate = false)
+    fun loadNotes(tone: String = "professional", outputLanguage: String = "auto") =
+        runNotes(generate = false, tone = tone, outputLanguage = outputLanguage)
 
-    fun generateNotes() = runNotes(generate = true)
+    fun generateNotes(tone: String = "professional", outputLanguage: String = "auto") =
+        runNotes(generate = true, tone = tone, outputLanguage = outputLanguage)
 
-    private fun runNotes(generate: Boolean) {
+    private fun runNotes(generate: Boolean, tone: String, outputLanguage: String) {
         val meetingId = currentMeeting?.meetingId ?: return
         if (notesBusy) return
         viewModelScope.launch {
@@ -1499,14 +1501,18 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                     backend.generateMeetingNotes(
                         meetingId,
                         selectedNotesTemplateId,
-                        regenerate = meetingNotes != null
+                        regenerate = meetingNotes != null,
+                        tone = tone,
+                        outputLanguage = outputLanguage
                     )
                 } else {
-                    val latest = backend.getMeetingNotesStatus(meetingId, selectedNotesTemplateId)
+                    val latest = backend.getMeetingNotesStatus(
+                        meetingId, selectedNotesTemplateId, tone, outputLanguage
+                    )
                     if (latest.optString("status") == "queued" || latest.optString("status") == "processing") {
                         latest
                     } else {
-                        backend.getMeetingNotes(meetingId, selectedNotesTemplateId)
+                        backend.getMeetingNotes(meetingId, selectedNotesTemplateId, tone, outputLanguage)
                     }
                 }
 
@@ -1518,7 +1524,9 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                     val jobId = response.optString("job_id").takeIf { it.isNotBlank() && it != "null" }
                     var jobStatus = response.optString("status")
                     if (jobStatus == "succeeded") {
-                        notes = backend.getMeetingNotes(meetingId, selectedNotesTemplateId).optJSONObject("notes")
+                        notes = backend.getMeetingNotes(
+                            meetingId, selectedNotesTemplateId, tone, outputLanguage
+                        ).optJSONObject("notes")
                     } else if (jobId == null) {
                         throw IOException(
                             if (jobStatus == "not_started") "No saved notes exist yet. Generate notes to start."
