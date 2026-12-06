@@ -634,8 +634,20 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
             }
             showLocal(record)
             if (record.localOnly) {
+                val localItem = RecordingItem(
+                    id = record.eventId,
+                    title = record.title,
+                    status = "local_saved",
+                    source = "android_offline",
+                    createdAt = record.createdAt,
+                    meetingId = null,
+                    transcriptId = null,
+                    isLocalOnly = true
+                )
+                history = (history.filterNot { it.id == record.eventId } + localItem)
+                    .sortedByDescending { it.createdAt }
+                deviceText = deviceText + (record.eventId to record.transcript)
                 transcriber.postStatus("Local-only transcript saved on this device. No audio or transcript was uploaded.")
-                refreshHistory()
                 return@launch
             }
             try {
@@ -816,7 +828,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                 deviceText = loadDeviceText()
                 history = (remoteItems + localOnly).sortedByDescending { it.createdAt }
                 loadHistoryFilterFacets()
-                if (localOnly.isNotEmpty()) triggerSync()
+                if (withContext(Dispatchers.IO) { store.pendingSync(ownerId).isNotEmpty() }) triggerSync()
             } finally {
                 historyLoading = false
             }
@@ -824,7 +836,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
     }
 
     private suspend fun localOnlyItems(): List<RecordingItem> = withContext(Dispatchers.IO) {
-        store.pendingSync(ownerId).map { record ->
+        store.list(ownerId).filter { it.meetingId == null }.map { record ->
             RecordingItem(
                 id = record.eventId,
                 title = record.title,
