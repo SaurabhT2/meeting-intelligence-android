@@ -1565,10 +1565,17 @@ class WorkspaceBackend(context: Context) : OfflineTranscriptSyncBackend {
         ).toWorkspaceNotesTemplate()
     }
 
-    suspend fun getMeetingNotes(meetingId: String, templateId: String): JSONObject = authed { token ->
+    suspend fun getMeetingNotes(
+        meetingId: String,
+        templateId: String,
+        tone: String = "professional",
+        outputLanguage: String = "auto"
+    ): JSONObject = authed { token ->
         val url = Uri.parse(WorkspaceConfig.API_BASE_URL + "/api/v1/meetings/$meetingId/notes")
             .buildUpon()
             .appendQueryParameter("template_id", templateId)
+            .appendQueryParameter("tone", tone)
+            .appendQueryParameter("output_language", outputLanguage)
             .build()
             .toString()
         requestJson("GET", url, bearerToken = token)
@@ -1577,7 +1584,9 @@ class WorkspaceBackend(context: Context) : OfflineTranscriptSyncBackend {
     suspend fun generateMeetingNotes(
         meetingId: String,
         templateId: String,
-        regenerate: Boolean = false
+        regenerate: Boolean = false,
+        tone: String = "professional",
+        outputLanguage: String = "auto"
     ): JSONObject = authed { token ->
         requireFeatureEnabled(token, "meeting_notes")
         requestJson(
@@ -1587,13 +1596,22 @@ class WorkspaceBackend(context: Context) : OfflineTranscriptSyncBackend {
             body = JSONObject()
                 .put("template_id", templateId)
                 .put("regenerate", regenerate)
+                .put("tone", tone)
+                .put("output_language", outputLanguage)
         )
     }
 
-    suspend fun getMeetingNotesStatus(meetingId: String, templateId: String): JSONObject = authed { token ->
+    suspend fun getMeetingNotesStatus(
+        meetingId: String,
+        templateId: String,
+        tone: String = "professional",
+        outputLanguage: String = "auto"
+    ): JSONObject = authed { token ->
         val url = Uri.parse(WorkspaceConfig.API_BASE_URL + "/api/v1/meetings/$meetingId/notes/status")
             .buildUpon()
             .appendQueryParameter("template_id", templateId)
+            .appendQueryParameter("tone", tone)
+            .appendQueryParameter("output_language", outputLanguage)
             .build()
             .toString()
         requestJson("GET", url, bearerToken = token)
