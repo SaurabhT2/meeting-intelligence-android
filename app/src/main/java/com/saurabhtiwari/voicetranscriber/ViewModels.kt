@@ -271,6 +271,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         private set
     var recordingNoteDraft by mutableStateOf("")
     var selectedMode by mutableStateOf(TranscriptionMode.LOCAL)
+    var keepLocalOnly by mutableStateOf(false)
     var language by mutableStateOf("auto")
     var languageExpanded by mutableStateOf(false)
     var hint by mutableStateOf("Select a recording and choose where to transcribe it.")
@@ -597,7 +598,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         transcriber.prepareModel()
     }
 
-    fun startLocalTranscription() {
+    fun startLocalTranscription(localOnly: Boolean = keepLocalOnly) {
         val uri = selectedUri ?: return
         if (transcriptionState.value.running) {
             transcriber.cancel()
@@ -613,7 +614,8 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
             title = selectedName.ifBlank { "Local recording" },
             startedAt = selectedStartedAt,
             language = if (language == "auto") null else language,
-            recordingKey = selectedFile?.absolutePath
+            recordingKey = selectedFile?.absolutePath,
+            localOnly = localOnly
         )
     }
 
@@ -627,6 +629,11 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                 withContext(Dispatchers.IO) { audioLinks.link(AudioKeys.event(record.eventId), audio.name) }
             }
             showLocal(record)
+            if (record.localOnly) {
+                transcriber.postStatus("Local-only transcript saved on this device. No audio or transcript was uploaded.")
+                refreshHistory()
+                return@launch
+            }
             try {
                 services.sync.syncPending()
                 val meetingId = withContext(Dispatchers.IO) {
