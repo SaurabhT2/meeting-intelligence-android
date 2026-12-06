@@ -17,11 +17,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Callback acceptance tests launch MainActivity with the callback as its original launch intent.
- *
- * This exercises the real manifest-resolved Activity/onCreate path without launching a second
- * Activity over an ActivityScenarioRule-managed instance. The callback parser and manifest
- * singleTop contract are independently covered by local unit/manifest tests.
+ * Callback acceptance tests launch MainActivity with a stable ActivityScenario intent and then
+ * deliver callback links via the Activity's onNewIntent path. MainActivity consumes one-time
+ * callback data by clearing its stored intent; launching ActivityScenario with that data causes
+ * its lifecycle monitor to reject subsequent events because the tracked intent no longer matches.
+ * Callback parsing and the manifest singleTop contract are independently covered by unit tests.
  */
 @RunWith(AndroidJUnit4::class)
 class AuthCallbackAcceptanceTest {
