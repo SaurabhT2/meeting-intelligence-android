@@ -47,7 +47,11 @@ class AuthCallbackAcceptanceTest {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val scenario = ActivityScenario.launch<MainActivity>(launchIntent)
         scenario.onActivity { activity ->
-            activity.onNewIntent(Intent(Intent.ACTION_VIEW, Uri.parse(uri)))
+            // Invoke the protected Activity callback through reflection so the test exercises
+            // the real framework entry point without widening production API visibility.
+            val callback = MainActivity::class.java.getDeclaredMethod("onNewIntent", Intent::class.java)
+            callback.isAccessible = true
+            callback.invoke(activity, Intent(Intent.ACTION_VIEW, Uri.parse(uri)))
         }
         try {
             compose.waitUntil(timeoutMillis = 20_000) {
