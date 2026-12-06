@@ -392,6 +392,7 @@ class WorkspaceBackend(context: Context) : OfflineTranscriptSyncBackend {
         language: String?,
         model: String? = null,
         initialPrompt: String? = null,
+        idempotencyKey: String = UUID.randomUUID().toString(),
         onJobCreated: (jobId: String) -> Unit = {},
         onProgress: (sentBytes: Long, totalBytes: Long) -> Unit = { _, _ -> }
     ): CloudJob {
@@ -406,12 +407,22 @@ class WorkspaceBackend(context: Context) : OfflineTranscriptSyncBackend {
             .put("initial_prompt", initialPrompt?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
         val uploadSession = authed { token ->
             requireFeatureEnabled(token, "shared_gpu_transcription")
-            requestJson("POST", WorkspaceConfig.API_BASE_URL + "/api/v1/transcriptions/upload", bearerToken = token, body = createBody)
+            requestJson(
+                "POST",
+                WorkspaceConfig.API_BASE_URL + "/api/v1/transcriptions/upload",
+                headers = mapOf("Idempotency-Key" to idempotencyKey),
+                bearerToken = token,
+                body = createBody
+            )
         }
         val jobId = uploadSession.getJSONObject("job").getString("job_id")
         onJobCreated(jobId) // lets the caller cancel the job even while the upload is still running
         val uploadUrl = uploadSession.getString("upload_url")
-        authed { token -> uploadSignedFile(uploadUrl, file, contentType, token, onProgress) }
+        if (uploadSession.optBoolean("audio_object_exists", false)) {
+            onProgress(file.length(), file.length())
+        } else {
+            authed { token -> uploadSignedFile(uploadUrl, file, contentType, token, onProgress) }
+        }
         return authed { token ->
             requestJson(
                 "POST",
