@@ -337,7 +337,7 @@ internal fun TranscribeContent(
                     }
                 }
                 Button(
-                    onClick = if (localTranscribing) onCancelLocal else { onLocalTranscribe(keepLocalOnly) },
+                    onClick = { if (localTranscribing) onCancelLocal() else onLocalTranscribe(keepLocalOnly) },
                     enabled = canTranscribe && (modelReady || localTranscribing),
                     modifier = Modifier.fillMaxWidth().height(46.dp),
                     shape = RoundedCornerShape(9.dp)
