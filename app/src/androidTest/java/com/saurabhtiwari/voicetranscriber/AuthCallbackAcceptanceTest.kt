@@ -2,11 +2,13 @@ package com.saurabhtiwari.voicetranscriber
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
@@ -37,9 +39,18 @@ class AuthCallbackAcceptanceTest {
     }
 
     private fun assertCallbackError(uri: String, expectedMessage: String) {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uri))
-            .setClass(context, MainActivity::class.java)
-        val scenario = ActivityScenario.launch<MainActivity>(intent)
+        // ActivityScenario tracks lifecycle callbacks by matching the launched Intent. MainActivity
+        // intentionally consumes one-time callback data with setIntent(...). Clearing that data
+        // before ActivityScenario sees ON_CREATE makes its intent matcher reject every lifecycle
+        // transition, even though the Activity is actually CREATED/RESUMED. Use an explicit test
+        // ActivityScenario launch, then deliver the callback through onNewIntent instead. The
+        // ActivityScenario launch intent remains stable while the production callback path is used.
+        val launchIntent = Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val scenario = ActivityScenario.launch<MainActivity>(launchIntent)
+        scenario.onActivity { activity ->
+            activity.onNewIntent(Intent(Intent.ACTION_VIEW, Uri.parse(uri)))
+        }
         try {
             compose.waitUntil(timeoutMillis = 20_000) {
                 compose.onAllNodesWithText(expectedMessage)
