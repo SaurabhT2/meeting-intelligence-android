@@ -303,6 +303,10 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         private set
     var selectedNotesTemplateId by mutableStateOf("00000000-0000-0000-0000-000000000001")
         private set
+    var notesTone by mutableStateOf("professional")
+        private set
+    var notesOutputLanguage by mutableStateOf("auto")
+        private set
     var meetingMarks by mutableStateOf(emptyList<WorkspaceMeetingMark>())
         private set
     var humanNotes by mutableStateOf(emptyList<WorkspaceHumanNote>())
@@ -1483,11 +1487,31 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
 
     // ---- meeting notes ---------------------------------------------------------------------
 
-    fun loadNotes(tone: String = "professional", outputLanguage: String = "auto") =
-        runNotes(generate = false, tone = tone, outputLanguage = outputLanguage)
+    fun updateNotesTone(value: String) {
+        if (value !in setOf("professional", "concise", "warm", "executive")) return
+        notesTone = value
+        meetingNotes = null
+        meetingNotesStatus = ""
+    }
 
-    fun generateNotes(tone: String = "professional", outputLanguage: String = "auto") =
+    fun updateNotesOutputLanguage(value: String) {
+        if (value !in setOf("auto", "en", "hi", "zh", "ja", "ko")) return
+        notesOutputLanguage = value
+        meetingNotes = null
+        meetingNotesStatus = ""
+    }
+
+    fun loadNotes(tone: String = notesTone, outputLanguage: String = notesOutputLanguage) {
+        notesTone = tone
+        notesOutputLanguage = outputLanguage
+        runNotes(generate = false, tone = tone, outputLanguage = outputLanguage)
+    }
+
+    fun generateNotes(tone: String = notesTone, outputLanguage: String = notesOutputLanguage) {
+        notesTone = tone
+        notesOutputLanguage = outputLanguage
         runNotes(generate = true, tone = tone, outputLanguage = outputLanguage)
+    }
 
     private fun runNotes(generate: Boolean, tone: String, outputLanguage: String) {
         val meetingId = currentMeeting?.meetingId ?: return
