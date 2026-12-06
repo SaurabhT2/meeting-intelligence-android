@@ -275,7 +275,15 @@ internal fun MeetingWorkspaceScreen(
                         selectedName = vm.selectedName,
                         selectedContentType = vm.selectedContentType,
                         selectedMode = vm.selectedMode,
-                        onModeChange = { vm.selectedMode = it },
+                        onModeChange = { mode ->
+                            vm.selectedMode = mode
+                            if (mode == TranscriptionMode.SHARED_GPU) vm.keepLocalOnly = false
+                        },
+                        keepLocalOnly = vm.keepLocalOnly,
+                        onLocalOnlyChange = { enabled ->
+                            vm.keepLocalOnly = enabled
+                            if (enabled) vm.liveTranscript = false
+                        },
                         isRecording = recording.active,
                         isPaused = recording.paused,
                         elapsedRecordingMs = elapsedRecordingMs,
@@ -309,7 +317,7 @@ internal fun MeetingWorkspaceScreen(
                         cloudBusy = vm.cloudBusy,
                         cloudStatus = vm.cloudStatus,
                         cloudJob = vm.cloudJob,
-                        onLocalTranscribe = { vm.startLocalTranscription() },
+                        onLocalTranscribe = { localOnly -> vm.startLocalTranscription(localOnly) },
                         onCloudTranscribe = { model, prompt -> vm.startSharedGpuTranscription(model, prompt) },
                         onCancelLocal = { vm.cancelLocalTranscription() },
                         onCancelCloud = { vm.cancelSharedGpuTranscription() },
