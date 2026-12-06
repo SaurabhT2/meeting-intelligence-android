@@ -83,6 +83,7 @@ class LocalMeetingStoreEditTest {
 
         val reloaded = LocalMeetingStore(dir)
         assertTrue(reloaded.find("u1", privateRecord.eventId)?.localOnly == true)
+        assertTrue(reloaded.list("u1").any { it.eventId == privateRecord.eventId })
         assertEquals(listOf(syncRecord.eventId), reloaded.pendingSync("u1").map { it.eventId })
         assertTrue(reloaded.pendingSync("u2").isEmpty())
     }
