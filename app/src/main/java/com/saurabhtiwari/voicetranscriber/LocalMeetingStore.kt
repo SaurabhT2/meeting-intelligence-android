@@ -18,7 +18,9 @@ data class LocalMeetingRecord(
     val recordingKey: String? = null,
     val liveSessionId: String? = null,
     val transcriptId: String? = null,
-    val liveSessionMarkerComplete: Boolean = false
+    val liveSessionMarkerComplete: Boolean = false,
+    /** When true, this record is deliberately excluded from every automatic workspace sync. */
+    val localOnly: Boolean = false
 )
 
 /**
@@ -47,7 +49,8 @@ class LocalMeetingStore(private val directory: File) {
         startedAt: String,
         endedAt: String,
         language: String?,
-        recordingKey: String? = null
+        recordingKey: String? = null,
+        localOnly: Boolean = false
     ): LocalMeetingRecord {
         require(ownerId.isNotBlank()) { "A signed-in owner is required to save a local transcript." }
         val record = LocalMeetingRecord(
@@ -61,7 +64,8 @@ class LocalMeetingStore(private val directory: File) {
             language = language,
             meetingId = null,
             recordingKey = recordingKey,
-            liveSessionId = recordingKey?.let { liveLinks()[it] }
+            liveSessionId = recordingKey?.let { liveLinks()[it] },
+            localOnly = localOnly
         )
         val all = records() // load existing files first so the new one is not read back from disk
         write(record)
@@ -93,7 +97,7 @@ class LocalMeetingStore(private val directory: File) {
 
     @Synchronized
     fun pendingSync(ownerId: String): List<LocalMeetingRecord> =
-        list(ownerId).filter { it.meetingId == null }.sortedBy { it.createdAt }
+        list(ownerId).filter { it.meetingId == null && !it.localOnly }.sortedBy { it.createdAt }
 
     /** Persist the server session as soon as it exists, even if local transcription finishes later. */
     @Synchronized
@@ -236,7 +240,8 @@ class LocalMeetingStore(private val directory: File) {
         recordingKey = json.optNullableString("recording_key"),
         liveSessionId = json.optNullableString("live_session_id"),
         transcriptId = json.optNullableString("transcript_id"),
-        liveSessionMarkerComplete = json.optBoolean("live_session_marker_complete", false)
+        liveSessionMarkerComplete = json.optBoolean("live_session_marker_complete", false),
+        localOnly = json.optBoolean("local_only", false)
     )
 
     private fun write(record: LocalMeetingRecord) {
@@ -254,6 +259,7 @@ class LocalMeetingStore(private val directory: File) {
             .put("live_session_id", record.liveSessionId ?: JSONObject.NULL)
             .put("transcript_id", record.transcriptId ?: JSONObject.NULL)
             .put("live_session_marker_complete", record.liveSessionMarkerComplete)
+            .put("local_only", record.localOnly)
         writeTextAtomically(File(directory, record.eventId + ".json"), json.toString())
     }
 }
