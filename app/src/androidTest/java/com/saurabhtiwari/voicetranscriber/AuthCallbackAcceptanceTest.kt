@@ -37,12 +37,12 @@ class AuthCallbackAcceptanceTest {
     }
 
     private fun assertCallbackError(uri: String, expectedMessage: String) {
-        // ActivityScenario tracks lifecycle callbacks by matching the launched Intent. MainActivity
-        // intentionally consumes one-time callback data with setIntent(...). Clearing that data
-        // before ActivityScenario sees ON_CREATE makes its intent matcher reject every lifecycle
-        // transition, even though the Activity is actually CREATED/RESUMED. Use an explicit test
-        // ActivityScenario launch, then deliver the callback through onNewIntent instead. The
-        // ActivityScenario launch intent remains stable while the production callback path is used.
+        // ActivityScenario tracks the exact launch Intent. MainActivity deliberately consumes a
+        // callback by clearing the Activity's stored Intent during onCreate. When the Activity is
+        // launched with callback data, ActivityScenario observes the cleared Intent instead of
+        // the original one and discards ON_CREATE/STARTED/RESUMED notifications as mismatches.
+        // Launch with a stable explicit Intent, then deliver the callback as a new intent. This
+        // retains ActivityScenario lifecycle tracking and exercises MainActivity.onNewIntent.
         val launchIntent = Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val scenario = ActivityScenario.launch<MainActivity>(launchIntent)
