@@ -1568,7 +1568,9 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                             jobStatus = response.optString("status")
                             when (jobStatus) {
                                 "succeeded" -> {
-                                    notes = backend.getMeetingNotes(meetingId, selectedNotesTemplateId).optJSONObject("notes")
+                                    notes = backend.getMeetingNotes(
+                                        meetingId, selectedNotesTemplateId, tone, outputLanguage
+                                    ).optJSONObject("notes")
                                     break
                                 }
                                 "failed" -> throw IOException(
