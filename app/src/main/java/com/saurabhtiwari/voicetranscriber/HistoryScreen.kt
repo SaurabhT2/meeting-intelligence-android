@@ -323,6 +323,7 @@ internal fun HistoryContent(
                         }
                     }
                     var templateMenu by remember { mutableStateOf(false) }
+                    var outputLanguageMenu by remember { mutableStateOf(false) }
                     var showNewTemplate by remember { mutableStateOf(false) }
                     var newTemplateName by remember { mutableStateOf("") }
                     var newTemplatePrompt by remember { mutableStateOf("") }
@@ -343,6 +344,48 @@ internal fun HistoryContent(
                                         templateMenu = false
                                     }
                                 )
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text("Tone", color = Muted, style = MaterialTheme.typography.labelSmall)
+                        listOf("professional", "concise", "warm", "executive").forEach { tone ->
+                            FilterChip(
+                                selected = tools.notesTone == tone,
+                                onClick = { tools.onNotesToneChange(tone) },
+                                enabled = !notesBusy,
+                                label = { Text(tone.replaceFirstChar { it.uppercase() }) }
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Output language", color = Muted, style = MaterialTheme.typography.labelSmall)
+                        Spacer(Modifier.weight(1f))
+                        Box {
+                            TextButton(
+                                onClick = { outputLanguageMenu = true },
+                                enabled = !notesBusy
+                            ) { Text(notesOutputLanguageLabel(tools.notesOutputLanguage)) }
+                            DropdownMenu(
+                                expanded = outputLanguageMenu,
+                                onDismissRequest = { outputLanguageMenu = false }
+                            ) {
+                                listOf("auto", "en", "hi", "zh", "ja", "ko").forEach { code ->
+                                    DropdownMenuItem(
+                                        text = { Text(notesOutputLanguageLabel(code)) },
+                                        onClick = {
+                                            tools.onNotesOutputLanguageChange(code)
+                                            outputLanguageMenu = false
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -537,4 +580,15 @@ private fun HistoryFooter() {
         Text("MEETING INTELLIGENCE WORKSPACE", color = Muted, style = MaterialTheme.typography.labelSmall)
         Text("Private by design", color = Muted, style = MaterialTheme.typography.labelSmall)
     }
+}
+
+
+private fun notesOutputLanguageLabel(code: String): String = when (code) {
+    "auto" -> "Same as transcript"
+    "en" -> "English"
+    "hi" -> "Hindi"
+    "zh" -> "Chinese"
+    "ja" -> "Japanese"
+    "ko" -> "Korean"
+    else -> code
 }
