@@ -314,7 +314,11 @@ internal fun TranscribeContent(
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
-                    Switch(checked = keepLocalOnly, onCheckedChange = onLocalOnlyChange, enabled = !isRecording)
+                    Switch(
+                        checked = keepLocalOnly,
+                        onCheckedChange = onLocalOnlyChange,
+                        enabled = !isRecording && !localTranscribing
+                    )
                 }
                 Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFFF8FAFD)).padding(12.dp),
