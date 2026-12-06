@@ -57,6 +57,8 @@ internal fun TranscribeContent(
     selectedContentType: String,
     selectedMode: TranscriptionMode,
     onModeChange: (TranscriptionMode) -> Unit,
+    keepLocalOnly: Boolean,
+    onLocalOnlyChange: (Boolean) -> Unit,
     isRecording: Boolean,
     isPaused: Boolean,
     elapsedRecordingMs: Long,
@@ -90,7 +92,7 @@ internal fun TranscribeContent(
     cloudBusy: Boolean,
     cloudStatus: String,
     cloudJob: CloudJob?,
-    onLocalTranscribe: () -> Unit,
+    onLocalTranscribe: (Boolean) -> Unit,
     onCloudTranscribe: (String, String) -> Unit,
     onCancelLocal: () -> Unit,
     onCancelCloud: () -> Unit,
@@ -167,12 +169,12 @@ internal fun TranscribeContent(
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("Live transcript (beta)", fontWeight = FontWeight.SemiBold)
                         Text(
-                            "Sends 30-second pieces to your PC while you record. The full transcript still follows.",
+                            if (keepLocalOnly) "Live streaming is disabled while local-only mode is selected." else "Sends 30-second pieces to your PC while you record. The full transcript still follows.",
                             color = Muted,
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
-                    Switch(checked = liveEnabled, onCheckedChange = onLiveChange)
+                    Switch(checked = liveEnabled && !keepLocalOnly, onCheckedChange = onLiveChange, enabled = !keepLocalOnly)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = onRecord, modifier = Modifier.weight(1f)) {
@@ -249,7 +251,7 @@ internal fun TranscribeContent(
             }
             Text(
                 if (selectedMode == TranscriptionMode.LOCAL)
-                    "Local mode: audio is processed on this phone. Only the resulting transcript is synced to your workspace."
+                    "Local mode: original audio is processed on this phone. Choose below whether the transcript is kept here or synced to your workspace."
                 else
                     "Shared GPU mode: audio is uploaded to your private workspace and processed by your configured GPU worker.",
                 style = MaterialTheme.typography.bodySmall,
@@ -302,6 +304,18 @@ internal fun TranscribeContent(
                 )
             }
             if (selectedMode == TranscriptionMode.LOCAL) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Keep transcript on this device", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (keepLocalOnly) "Local-only is active: audio and transcript stay on this phone. Live chunk streaming and automatic workspace sync are disabled."
+                            else "When off, the transcript can sync to your private workspace after on-device transcription.",
+                            color = Muted,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    Switch(checked = keepLocalOnly, onCheckedChange = onLocalOnlyChange)
+                }
                 Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFFF8FAFD)).padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -319,7 +333,7 @@ internal fun TranscribeContent(
                     }
                 }
                 Button(
-                    onClick = if (localTranscribing) onCancelLocal else onLocalTranscribe,
+                    onClick = if (localTranscribing) onCancelLocal else { onLocalTranscribe(keepLocalOnly) },
                     enabled = canTranscribe && (modelReady || localTranscribing),
                     modifier = Modifier.fillMaxWidth().height(46.dp),
                     shape = RoundedCornerShape(9.dp)
