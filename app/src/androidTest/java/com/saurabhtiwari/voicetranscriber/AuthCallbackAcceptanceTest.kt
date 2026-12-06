@@ -17,11 +17,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Callback acceptance tests launch MainActivity with the callback as its original launch intent.
- *
- * This exercises the real manifest-resolved Activity/onCreate path without launching a second
- * Activity over an ActivityScenarioRule-managed instance. The callback parser and manifest
- * singleTop contract are independently covered by local unit/manifest tests.
+ * Callback acceptance tests launch MainActivity with a stable ActivityScenario intent and then
+ * deliver callback links via the Activity's onNewIntent path. MainActivity consumes one-time
+ * callback data by clearing its stored intent; launching ActivityScenario with that data causes
+ * its lifecycle monitor to reject subsequent events because the tracked intent no longer matches.
+ * Callback parsing and the manifest singleTop contract are independently covered by unit tests.
  */
 @RunWith(AndroidJUnit4::class)
 class AuthCallbackAcceptanceTest {
@@ -37,9 +37,22 @@ class AuthCallbackAcceptanceTest {
     }
 
     private fun assertCallbackError(uri: String, expectedMessage: String) {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uri))
-            .setClass(context, MainActivity::class.java)
-        val scenario = ActivityScenario.launch<MainActivity>(intent)
+        // ActivityScenario tracks the exact launch Intent. MainActivity deliberately consumes a
+        // callback by clearing the Activity's stored Intent during onCreate. When the Activity is
+        // launched with callback data, ActivityScenario observes the cleared Intent instead of
+        // the original one and discards ON_CREATE/STARTED/RESUMED notifications as mismatches.
+        // Launch with a stable explicit Intent, then deliver the callback as a new intent. This
+        // retains ActivityScenario lifecycle tracking and exercises MainActivity.onNewIntent.
+        val launchIntent = Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val scenario = ActivityScenario.launch<MainActivity>(launchIntent)
+        scenario.onActivity { activity ->
+            // Invoke the protected Activity callback through reflection so the test exercises
+            // the real framework entry point without widening production API visibility.
+            val callback = MainActivity::class.java.getDeclaredMethod("onNewIntent", Intent::class.java)
+            callback.isAccessible = true
+            callback.invoke(activity, Intent(Intent.ACTION_VIEW, Uri.parse(uri)))
+        }
         try {
             compose.waitUntil(timeoutMillis = 20_000) {
                 compose.onAllNodesWithText(expectedMessage)

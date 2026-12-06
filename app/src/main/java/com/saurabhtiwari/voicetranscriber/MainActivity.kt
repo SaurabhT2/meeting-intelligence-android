@@ -169,7 +169,7 @@ class MainActivity : ComponentActivity() {
 
     private fun handleAuthLink(source: Intent?): Boolean {
         val link = AuthCallbackUri.extract(source?.dataString)?.let(Uri::parse) ?: return false
-        setIntent(Intent(source).setData(null)) // consume so it can never be replayed
+        source?.data = null // consume in place; do not replace ActivityScenario's tracked Intent
         auth.completeSignIn(link)
         return true
     }
