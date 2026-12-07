@@ -47,7 +47,7 @@ Android requests the link with **PKCE** (`code_challenge`, S256). The emailed li
 Clone with the native engine submodule:
 
 ```bash
-git clone --recurse-submodules https://github.com/SaurabhT2/voice-transcriber-android.git
+git clone --recurse-submodules https://github.com/SaurabhT2/meeting-intelligence-android.git
 ```
 
 Open the project in Android Studio and sync Gradle.
