@@ -12,6 +12,7 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 
 private const val CHANNEL_RECORDING = "recording"
