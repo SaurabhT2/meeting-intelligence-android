@@ -11,7 +11,7 @@ if (file("google-services.json").exists()) {
 fun prop(name: String, default: String): String = providers.gradleProperty(name).orElse(default).get()
 
 // Stable project domain; override with -PAPI_BASE_URL=... for local/test environments.
-val apiBaseUrl = prop("API_BASE_URL", "https://whisper-platform-api-saurabhtiwari.vercel.app").trimEnd('/')
+val apiBaseUrl = prop("API_BASE_URL", "https://whisper-platform-api.vercel.app").trimEnd('/')
 val releaseApiBaseUrl = prop("RELEASE_API_BASE_URL", apiBaseUrl).trimEnd('/')
 require(apiBaseUrl.startsWith("https://")) { "API_BASE_URL must be an HTTPS URL." }
 require(releaseApiBaseUrl.startsWith("https://")) { "RELEASE_API_BASE_URL must be an HTTPS URL." }
