@@ -12,6 +12,7 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 
 private const val CHANNEL_RECORDING = "recording"
@@ -61,7 +62,14 @@ class RecordingService : Service() {
                     )
                     val live = intent.getBooleanExtra(EXTRA_LIVE, false)
                     val language = intent.getStringExtra(EXTRA_LANGUAGE)
-                    if (!RecordingController.start(applicationContext, live, language)) shutDown()
+                    if (!RecordingController.start(applicationContext, live, language)) {
+                        shutDown()
+                    } else {
+                        RecordingController.state.value.file?.let { activeFile ->
+                            RecordingRecoveryStore(File(filesDir, "active_recording.marker"))
+                                .markStarted(activeFile)
+                        }
+                    }
                 } catch (error: Exception) {
                     RecordingController.reportError(error.message ?: "Unable to start the recording service.")
                     shutDown()
@@ -75,6 +83,9 @@ class RecordingService : Service() {
     override fun onDestroy() {
         // If the service is torn down while recording, finalise the file instead of leaving a corrupt one.
         if (RecordingController.state.value.active) RecordingController.stop()
+        // onDestroy is a normal service teardown. A process kill does not invoke it, leaving
+        // the marker for the next launch to detect an interrupted recording.
+        RecordingRecoveryStore(File(filesDir, "active_recording.marker")).clear()
         super.onDestroy()
     }
 

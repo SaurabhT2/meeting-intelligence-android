@@ -369,6 +369,9 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
     private var detailRequest = 0
 
     init {
+        RecordingRecoveryStore(File(app.filesDir, "active_recording.marker")).takeInterrupted()?.let { interrupted ->
+            recordingError = "A previous recording was interrupted. The local file ${interrupted.audioFile.name} was preserved but may be incomplete; it has not been uploaded."
+        }
         viewModelScope.launch { RecordingController.state.collect { onRecordingState(it) } }
         viewModelScope.launch { transcriber.saved.collect { onLocalTranscriptSaved(it) } }
     }
