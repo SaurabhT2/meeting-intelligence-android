@@ -2,7 +2,7 @@ name: Android CI
 
 on:
   push:
-    branches: [main, "feature/**", "fix/android-callback-activityscenario-intent"]
+    branches: [main]
   pull_request:
     branches: [main, "feature/**"]
 

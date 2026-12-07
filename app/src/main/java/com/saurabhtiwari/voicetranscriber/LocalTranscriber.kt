@@ -36,7 +36,8 @@ data class TranscriptionState(
 /**
  * On-device transcription that does not depend on any screen. It runs in an application-scoped
  * coroutine under a foreground service, so rotating the phone, leaving the app or swiping it
- * away does not cancel a long transcription, and the result is saved and synced by itself.
+ * away does not cancel a long transcription. The owner can explicitly keep the result local-only
+ * or allow the transcript to sync to the shared workspace.
  */
 class LocalTranscriber(context: Context, private val store: LocalMeetingStore) {
     private val appContext = context.applicationContext
@@ -119,7 +120,8 @@ class LocalTranscriber(context: Context, private val store: LocalMeetingStore) {
         title: String,
         startedAt: String,
         language: String?,
-        recordingKey: String? = null
+        recordingKey: String? = null,
+        localOnly: Boolean = false
     ) {
         val engine = whisper ?: return
         if (isRunning || _state.value.running) return
@@ -127,7 +129,7 @@ class LocalTranscriber(context: Context, private val store: LocalMeetingStore) {
         KeepAlive.acquire(appContext, "Transcribing on this device")
         job = scope.launch {
             try {
-                transcribe(engine, uri, ownerId, title, startedAt, language, recordingKey)
+                transcribe(engine, uri, ownerId, title, startedAt, language, recordingKey, localOnly)
             } catch (error: CancellationException) {
                 _state.update { it.copy(status = "Transcription cancelled.") }
                 throw error
@@ -160,7 +162,8 @@ class LocalTranscriber(context: Context, private val store: LocalMeetingStore) {
         title: String,
         startedAt: String,
         language: String?,
-        recordingKey: String?
+        recordingKey: String?,
+        localOnly: Boolean
     ) {
         val output = StringBuilder()
         var section = 0
@@ -208,11 +211,16 @@ class LocalTranscriber(context: Context, private val store: LocalMeetingStore) {
                 startedAt = startedAt,
                 endedAt = Instant.now().toString(),
                 language = language,
-                recordingKey = recordingKey
+                recordingKey = recordingKey,
+                localOnly = localOnly
             )
         }
-        _state.update { it.copy(status = "Saved on this device. Syncing transcript to your workspace…", progress = 1f) }
-        SyncWorker.enqueue(appContext) // guarantees an upload even if no screen is open
+        if (localOnly) {
+            _state.update { it.copy(status = "Saved on this device. Local-only mode: nothing was uploaded.", progress = 1f) }
+        } else {
+            _state.update { it.copy(status = "Saved on this device. Syncing transcript to your workspace…", progress = 1f) }
+            SyncWorker.enqueue(appContext) // guarantees an upload even if no screen is open
+        }
         _saved.tryEmit(saved)
     }
 }

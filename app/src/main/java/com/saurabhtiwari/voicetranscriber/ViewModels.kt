@@ -271,6 +271,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         private set
     var recordingNoteDraft by mutableStateOf("")
     var selectedMode by mutableStateOf(TranscriptionMode.LOCAL)
+    var keepLocalOnly by mutableStateOf(false)
     var language by mutableStateOf("auto")
     var languageExpanded by mutableStateOf(false)
     var hint by mutableStateOf("Select a recording and choose where to transcribe it.")
@@ -319,6 +320,10 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
     var meetingAudioDownloadUrl by mutableStateOf<String?>(null)
         private set
     var selectedNotesTemplateId by mutableStateOf("00000000-0000-0000-0000-000000000001")
+        private set
+    var notesTone by mutableStateOf("professional")
+        private set
+    var notesOutputLanguage by mutableStateOf("auto")
         private set
     var meetingMarks by mutableStateOf(emptyList<WorkspaceMeetingMark>())
         private set
@@ -615,7 +620,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         transcriber.prepareModel()
     }
 
-    fun startLocalTranscription() {
+    fun startLocalTranscription(localOnly: Boolean = keepLocalOnly) {
         val uri = selectedUri ?: return
         if (transcriptionState.value.running) {
             transcriber.cancel()
@@ -631,7 +636,8 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
             title = selectedName.ifBlank { "Local recording" },
             startedAt = selectedStartedAt,
             language = if (language == "auto") null else language,
-            recordingKey = selectedFile?.absolutePath
+            recordingKey = selectedFile?.absolutePath,
+            localOnly = localOnly
         )
     }
 
@@ -645,6 +651,23 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                 withContext(Dispatchers.IO) { audioLinks.link(AudioKeys.event(record.eventId), audio.name) }
             }
             showLocal(record)
+            if (record.localOnly) {
+                val localItem = RecordingItem(
+                    id = record.eventId,
+                    title = record.title,
+                    status = "local_saved",
+                    source = "android_offline",
+                    createdAt = record.createdAt,
+                    meetingId = null,
+                    transcriptId = null,
+                    isLocalOnly = true
+                )
+                history = (history.filterNot { it.id == record.eventId } + localItem)
+                    .sortedByDescending { it.createdAt }
+                deviceText = deviceText + (record.eventId to record.transcript)
+                transcriber.postStatus("Local-only transcript saved on this device. No audio or transcript was uploaded.")
+                return@launch
+            }
             try {
                 services.sync.syncPending()
                 val meetingId = withContext(Dispatchers.IO) {
@@ -836,7 +859,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                 deviceText = loadDeviceText()
                 history = (remoteItems + localOnly).sortedByDescending { it.createdAt }
                 loadHistoryFilterFacets()
-                if (localOnly.isNotEmpty()) triggerSync()
+                if (withContext(Dispatchers.IO) { store.pendingSync(ownerId).isNotEmpty() }) triggerSync()
             } finally {
                 historyLoading = false
             }
@@ -844,7 +867,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
     }
 
     private suspend fun localOnlyItems(): List<RecordingItem> = withContext(Dispatchers.IO) {
-        store.pendingSync(ownerId).map { record ->
+        store.list(ownerId).filter { it.meetingId == null }.map { record ->
             RecordingItem(
                 id = record.eventId,
                 title = record.title,
@@ -1509,11 +1532,33 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
 
     // ---- meeting notes ---------------------------------------------------------------------
 
-    fun loadNotes() = runNotes(generate = false)
+    fun updateNotesTone(value: String) {
+        if (value !in setOf("professional", "concise", "warm", "executive")) return
+        notesTone = value
+        meetingNotes = null
+        meetingNotesStatus = ""
+    }
 
-    fun generateNotes() = runNotes(generate = true)
+    fun updateNotesOutputLanguage(value: String) {
+        if (value !in setOf("auto", "en", "hi", "zh", "ja", "ko")) return
+        notesOutputLanguage = value
+        meetingNotes = null
+        meetingNotesStatus = ""
+    }
 
-    private fun runNotes(generate: Boolean) {
+    fun loadNotes(tone: String = notesTone, outputLanguage: String = notesOutputLanguage) {
+        notesTone = tone
+        notesOutputLanguage = outputLanguage
+        runNotes(generate = false, tone = tone, outputLanguage = outputLanguage)
+    }
+
+    fun generateNotes(tone: String = notesTone, outputLanguage: String = notesOutputLanguage) {
+        notesTone = tone
+        notesOutputLanguage = outputLanguage
+        runNotes(generate = true, tone = tone, outputLanguage = outputLanguage)
+    }
+
+    private fun runNotes(generate: Boolean, tone: String, outputLanguage: String) {
         val meetingId = currentMeeting?.meetingId ?: return
         if (notesBusy) return
         viewModelScope.launch {
@@ -1525,14 +1570,18 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                     backend.generateMeetingNotes(
                         meetingId,
                         selectedNotesTemplateId,
-                        regenerate = meetingNotes != null
+                        regenerate = meetingNotes != null,
+                        tone = tone,
+                        outputLanguage = outputLanguage
                     )
                 } else {
-                    val latest = backend.getMeetingNotesStatus(meetingId, selectedNotesTemplateId)
+                    val latest = backend.getMeetingNotesStatus(
+                        meetingId, selectedNotesTemplateId, tone, outputLanguage
+                    )
                     if (latest.optString("status") == "queued" || latest.optString("status") == "processing") {
                         latest
                     } else {
-                        backend.getMeetingNotes(meetingId, selectedNotesTemplateId)
+                        backend.getMeetingNotes(meetingId, selectedNotesTemplateId, tone, outputLanguage)
                     }
                 }
 
@@ -1544,7 +1593,9 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                     val jobId = response.optString("job_id").takeIf { it.isNotBlank() && it != "null" }
                     var jobStatus = response.optString("status")
                     if (jobStatus == "succeeded") {
-                        notes = backend.getMeetingNotes(meetingId, selectedNotesTemplateId).optJSONObject("notes")
+                        notes = backend.getMeetingNotes(
+                            meetingId, selectedNotesTemplateId, tone, outputLanguage
+                        ).optJSONObject("notes")
                     } else if (jobId == null) {
                         throw IOException(
                             if (jobStatus == "not_started") "No saved notes exist yet. Generate notes to start."
@@ -1562,7 +1613,9 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                             jobStatus = response.optString("status")
                             when (jobStatus) {
                                 "succeeded" -> {
-                                    notes = backend.getMeetingNotes(meetingId, selectedNotesTemplateId).optJSONObject("notes")
+                                    notes = backend.getMeetingNotes(
+                                        meetingId, selectedNotesTemplateId, tone, outputLanguage
+                                    ).optJSONObject("notes")
                                     break
                                 }
                                 "failed" -> throw IOException(

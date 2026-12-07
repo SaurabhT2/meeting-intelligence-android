@@ -68,4 +68,24 @@ class LocalMeetingStoreEditTest {
         assertEquals(pending.eventId, store.find("u1", pending.eventId)?.eventId)
         assertTrue(store.deleteByMeetingId("u1", "meeting-9").isEmpty())
     }
+    @Test
+    fun localOnlyRecordsPersistAndNeverEnterAutomaticSyncQueue() {
+        val privateRecord = store.save(
+            ownerId = "u1",
+            title = "Private discussion",
+            transcript = "Keep this on device",
+            startedAt = "2026-11-01T10:00:00Z",
+            endedAt = "2026-11-01T10:05:00Z",
+            language = "en",
+            localOnly = true
+        )
+        val syncRecord = save(title = "Workspace meeting")
+
+        val reloaded = LocalMeetingStore(dir)
+        assertTrue(reloaded.find("u1", privateRecord.eventId)?.localOnly == true)
+        assertTrue(reloaded.list("u1").any { it.eventId == privateRecord.eventId })
+        assertEquals(listOf(syncRecord.eventId), reloaded.pendingSync("u1").map { it.eventId })
+        assertTrue(reloaded.pendingSync("u2").isEmpty())
+    }
+
 }
