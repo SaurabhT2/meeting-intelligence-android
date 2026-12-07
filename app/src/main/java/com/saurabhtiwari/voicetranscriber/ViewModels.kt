@@ -286,6 +286,24 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
     private var activeCloudJobId: String? = null
     private var pendingLocalAudio: File? = null
 
+    private fun pendingCloudUploadKey(fingerprint: String): String {
+        val preferences = appContext.getSharedPreferences("meeting_workspace_upload_retry", 0)
+        val savedFingerprint = preferences.getString("fingerprint", null)
+        val savedKey = preferences.getString("idempotency_key", null)
+        if (savedFingerprint == fingerprint && !savedKey.isNullOrBlank()) return savedKey
+        val key = UUID.randomUUID().toString()
+        preferences.edit()
+            .putString("fingerprint", fingerprint)
+            .putString("idempotency_key", key)
+            .apply()
+        return key
+    }
+
+    private fun clearPendingCloudUploadKey() {
+        appContext.getSharedPreferences("meeting_workspace_upload_retry", 0)
+            .edit().clear().apply()
+    }
+
     var currentMeeting by mutableStateOf<MeetingDetail?>(null)
         private set
     var currentLocalRecord by mutableStateOf<LocalMeetingRecord?>(null)
@@ -662,6 +680,17 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         val name = selectedName
         val existingFile = selectedFile
         val requestedLanguage = if (language == "auto") null else language
+        val uploadFingerprint = listOf(
+            uri.toString(),
+            name,
+            selectedContentType,
+            requestedLanguage.orEmpty(),
+            model.orEmpty(),
+            initialPrompt.orEmpty(),
+            existingFile?.length()?.toString().orEmpty(),
+            existingFile?.lastModified()?.toString().orEmpty()
+        ).joinToString("\u001f")
+        val uploadIdempotencyKey = pendingCloudUploadKey(uploadFingerprint)
         cloudRun = viewModelScope.launch {
             cloudBusy = true
             activeCloudJobId = null
@@ -680,6 +709,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                     language = requestedLanguage,
                     model = model,
                     initialPrompt = initialPrompt,
+                    idempotencyKey = uploadIdempotencyKey,
                     onJobCreated = { jobId ->
                         activeCloudJobId = jobId
                         // Link early: the job may finish while the app is closed, and its audio should still play.
@@ -691,6 +721,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                     cloudStatus = "Uploading audio… " + (sent * 100L / total.coerceAtLeast(1L)) + "%"
                 }
                 cloudJob = job
+                clearPendingCloudUploadKey()
                 if (existingFile != null) {
                     withContext(Dispatchers.IO) {
                         val sidecar = recordingNotesFile(existingFile)
@@ -1409,6 +1440,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
     fun cancelSharedGpuTranscription() {
         if (!cloudBusy) return
         val jobId = activeCloudJobId
+        clearPendingCloudUploadKey()
         cloudRun?.cancel()
         cloudStatus = "Cancelling…"
         launchEdit("Unable to cancel the job.") {
@@ -1426,6 +1458,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         launchEdit("Unable to cancel this job.") {
             val job = backend.cancelCloudJob(item.id)
             if (cloudJob?.jobId == item.id) {
+                clearPendingCloudUploadKey()
                 cloudRun?.cancel()
                 cloudJob = job
                 cloudStatus = "Cancelled. Your original audio remains on this device."
