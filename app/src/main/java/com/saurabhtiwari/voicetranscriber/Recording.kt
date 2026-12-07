@@ -106,6 +106,7 @@ object RecordingController {
     private val lock = Any()
     private var recorder: MeetingRecorder? = null
     private var streamer: LiveStreamer? = null
+    private var recoveryMarker: File? = null
 
     private class Started(val recorder: MeetingRecorder, val file: File, val streamer: LiveStreamer?)
 
@@ -118,6 +119,15 @@ object RecordingController {
             if (recorder != null) return true
             return try {
                 val started = open(context, live, language)
+                try {
+                    RecordingRecoveryStore(File(context.filesDir, "active_recording.marker"))
+                        .markStarted(started.file)
+                } catch (markerError: Exception) {
+                    started.recorder.stop()
+                    started.streamer?.cancel()
+                    throw markerError
+                }
+                recoveryMarker = File(context.filesDir, "active_recording.marker")
                 recorder = started.recorder
                 streamer = started.streamer
                 _state.value = RecordingState(
@@ -184,7 +194,12 @@ object RecordingController {
         synchronized(lock) {
             val active = recorder ?: return null
             recorder = null
-            val file = active.stop()
+            val file = try {
+                active.stop()
+            } finally {
+                recoveryMarker?.let { RecordingRecoveryStore(it).clear() }
+                recoveryMarker = null
+            }
             streamer?.end()
             streamer = null
             _state.value = if (file == null) {
