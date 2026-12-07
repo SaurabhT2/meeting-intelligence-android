@@ -153,6 +153,15 @@ internal fun HistoryContent(
     }
     var pendingRemove by remember { mutableStateOf<RecordingItem?>(null) }
     var showFollowUpDraft by remember { mutableStateOf(false) }
+    var pendingNoteSeekSeconds by remember(currentMeeting?.meetingId) { mutableStateOf<Double?>(null) }
+    LaunchedEffect(tools.player.loaded, pendingNoteSeekSeconds) {
+        val pending = pendingNoteSeekSeconds
+        if (tools.player.loaded && pending != null) {
+            tools.onPlayFrom(pending)
+            pendingNoteSeekSeconds = null
+        }
+    }
+
     var showNotesConsent by remember { mutableStateOf(false) }
     DisposableEffect(Unit) { onDispose { tools.onLeave() } } // leaving the tab stops playback
     if (showNotesConsent) {
@@ -475,7 +484,16 @@ internal fun HistoryContent(
                         }
                     }
                     meetingNotes?.let { notes ->
-                        NotesContent(notes, if (tools.player.loaded) tools.onPlayFrom else null)
+                        NotesContent(notes) { seconds ->
+                            if (tools.player.loaded) {
+                                tools.onPlayFrom(seconds)
+                            } else {
+                                // Fetch the owner-scoped signed audio URL first, then seek once
+                                // the playback engine reports that the source is loaded.
+                                pendingNoteSeekSeconds = seconds
+                                tools.onPrepareAudioDownload()
+                            }
+                        }
                         OutlinedButton(
                             onClick = { showFollowUpDraft = true },
                             modifier = Modifier.fillMaxWidth()
