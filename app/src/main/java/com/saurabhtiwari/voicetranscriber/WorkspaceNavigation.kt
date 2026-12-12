@@ -22,37 +22,19 @@ internal fun WorkspaceNavigationBar(
             selected = selectedTab == WorkspaceTab.OVERVIEW,
             onClick = { onTabSelected(WorkspaceTab.OVERVIEW) },
             icon = { androidx.compose.material3.Icon(Icons.Default.GraphicEq, null) },
-            label = { Text("Overview") }
-        )
-        NavigationBarItem(
-            selected = selectedTab == WorkspaceTab.TRANSCRIBE,
-            onClick = { onTabSelected(WorkspaceTab.TRANSCRIBE) },
-            icon = { androidx.compose.material3.Icon(Icons.Default.UploadFile, null) },
-            label = { Text("Transcribe") }
+            label = { Text("Home") }
         )
         NavigationBarItem(
             selected = selectedTab == WorkspaceTab.HISTORY,
             onClick = { onTabSelected(WorkspaceTab.HISTORY) },
             icon = { androidx.compose.material3.Icon(Icons.Default.LibraryMusic, null) },
-            label = { Text("My recordings") }
+            label = { Text("Meetings") }
         )
         NavigationBarItem(
             selected = selectedTab == WorkspaceTab.ACTIONS,
             onClick = { onTabSelected(WorkspaceTab.ACTIONS) },
             icon = { androidx.compose.material3.Icon(Icons.Default.CheckCircle, null) },
-            label = { Text("My Actions") }
-        )
-        NavigationBarItem(
-            selected = selectedTab == WorkspaceTab.MEMORY,
-            onClick = { onTabSelected(WorkspaceTab.MEMORY) },
-            icon = { androidx.compose.material3.Icon(Icons.Default.AutoAwesome, null) },
-            label = { Text("Memory") }
-        )
-        NavigationBarItem(
-            selected = selectedTab == WorkspaceTab.LOCATION,
-            onClick = { onTabSelected(WorkspaceTab.LOCATION) },
-            icon = { androidx.compose.material3.Icon(Icons.Default.Place, null) },
-            label = { Text("Places") }
+            label = { Text("Actions") }
         )
         NavigationBarItem(
             selected = selectedTab == WorkspaceTab.ASK,
