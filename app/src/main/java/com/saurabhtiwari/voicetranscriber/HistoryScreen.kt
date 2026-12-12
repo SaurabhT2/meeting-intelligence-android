@@ -508,6 +508,7 @@ internal fun HistoryContent(
                         tools.onSaveNamedClip,
                         tools.onDeleteNamedClip,
                         tools.onShareNamedClip
+                    )
                     if (currentMeeting != null) {
                         OutlinedButton(
                             onClick = tools.onPrepareAudioDownload,
