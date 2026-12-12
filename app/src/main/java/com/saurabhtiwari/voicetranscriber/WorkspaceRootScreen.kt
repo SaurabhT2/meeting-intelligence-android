@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PlayArrow
@@ -184,6 +185,7 @@ internal fun MeetingWorkspaceScreen(
     }
 
     val transcriptionStatus = transcription.status.ifBlank { vm.hint }
+    var commandMenuExpanded by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = Canvas,
@@ -199,6 +201,28 @@ internal fun MeetingWorkspaceScreen(
                     }
                 },
                 actions = {
+                    Box {
+                        androidx.compose.material3.IconButton(onClick = { commandMenuExpanded = true }) {
+                            androidx.compose.material3.Icon(Icons.Default.Menu, contentDescription = "Open command center", tint = Ink)
+                        }
+                        DropdownMenu(
+                            expanded = commandMenuExpanded,
+                            onDismissRequest = { commandMenuExpanded = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Transcribe") },
+                                onClick = { commandMenuExpanded = false; vm.tab = WorkspaceTab.TRANSCRIBE }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Executive memory") },
+                                onClick = { commandMenuExpanded = false; vm.tab = WorkspaceTab.MEMORY; vm.refreshMemory() }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Location intelligence") },
+                                onClick = { commandMenuExpanded = false; vm.tab = WorkspaceTab.LOCATION }
+                            )
+                        }
+                    }
                     Row(
                         modifier = Modifier.padding(end = 8.dp).clip(CircleShape)
                             .background(BlueTint).size(34.dp),
