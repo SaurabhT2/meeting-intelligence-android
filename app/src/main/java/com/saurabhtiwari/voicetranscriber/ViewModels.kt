@@ -447,7 +447,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                 val preferences = backend.getMeetingIntelligencePreferences()
                 if (!preferences.optBoolean("auto_generate_notes", false)) return@launch
                 val templateId = preferences.optString("default_template_id")
-                    .takeIf { it.isNotBlank() && it != "null"" }
+                    .takeIf { it.isNotBlank() && it != "null" }
                     ?: "00000000-0000-0000-0000-000000000001"
                 var response = backend.generateMeetingNotes(
                     meetingId = meetingId,
