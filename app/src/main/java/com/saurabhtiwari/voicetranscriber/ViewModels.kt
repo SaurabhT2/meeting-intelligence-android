@@ -478,6 +478,11 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                         if (status == "succeeded") break
                     }
                 }
+                if (status != "succeeded" && status != "failed" && status != "cancelled" &&
+                    currentMeeting?.meetingId == meetingId
+                ) {
+                    meetingNotesStatus = "Automatic notes are still processing. Reopen or refresh this meeting later."
+                }
                 if (status == "succeeded") {
                     val notes = backend.getMeetingNotes(
                         meetingId = meetingId,
