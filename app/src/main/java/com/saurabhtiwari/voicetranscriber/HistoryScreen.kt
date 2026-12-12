@@ -63,6 +63,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
@@ -153,6 +155,7 @@ internal fun HistoryContent(
     }
     var pendingRemove by remember { mutableStateOf<RecordingItem?>(null) }
     var showFollowUpDraft by remember { mutableStateOf(false) }
+    var selectedMeetingDetailTab by remember(currentMeeting?.meetingId) { mutableStateOf(0) }
     var pendingNoteSeekSeconds by remember(currentMeeting?.meetingId) { mutableStateOf<Double?>(null) }
     LaunchedEffect(tools.player.loaded, pendingNoteSeekSeconds) {
         val pending = pendingNoteSeekSeconds
@@ -248,26 +251,22 @@ internal fun HistoryContent(
             item(key = "meeting") {
                 WorkspaceCard {
                     PanelHeading(Icons.Default.AudioFile, currentMeeting.title, "Transcript and meeting intelligence.", "MEETING DETAIL")
+                    TabRow(selectedTabIndex = selectedMeetingDetailTab) {
+                        listOf("Overview", "Insights", "Actions", "Transcript", "Audio").forEachIndexed { index, label ->
+                            Tab(
+                                selected = selectedMeetingDetailTab == index,
+                                onClick = { selectedMeetingDetailTab = index },
+                                text = { Text(label) }
+                            )
+                        }
+                    }
+                    when (selectedMeetingDetailTab) {
+                        0 -> {
                     MeetingActionBar(
                         currentMeeting.title,
                         tools,
                         editableText = currentMeeting.transcript,
                         isLocalOnly = false
-                    )
-                    PlayerBar(
-                        tools.player,
-                        tools.onTogglePlay,
-                        tools.onSeekMs,
-                        tools.onSpeedChange,
-                        tools.onSkipSilenceChange,
-                        tools.onTrimChange,
-                        tools.onSaveClip,
-                        tools.audioClipStatus,
-                        tools.savedAudioClips,
-                        tools.shareableAudioClipIds,
-                        tools.onSaveNamedClip,
-                        tools.onDeleteNamedClip,
-                        tools.onShareNamedClip
                     )
                     MeetingOrganization(
                         folders = tools.meetingFolders,
@@ -279,20 +278,8 @@ internal fun HistoryContent(
                         onCreateTag = tools.onCreateTag,
                         onToggleTag = tools.onToggleTag
                     )
-                    MeetingAnnotations(
-                        marks = tools.meetingMarks,
-                        notes = tools.humanNotes,
-                        onAddBookmark = tools.onAddBookmark,
-                        onDeleteBookmark = tools.onDeleteBookmark,
-                        onAddHumanNote = tools.onAddHumanNote,
-                        onPlayFrom = tools.onPlayFrom
-                    )
-                    MeetingTranscriptView(currentMeeting, tools)
-                    Text(
-                        listOfNotNull(currentMeeting.source, currentMeeting.language, currentMeeting.model).joinToString(" · "),
-                        color = Muted,
-                        style = MaterialTheme.typography.labelSmall
-                    )
+                        }
+                        1 -> {
                     val templateSuggestion = remember(
                         currentMeeting.meetingId,
                         currentMeeting.title,
@@ -462,27 +449,6 @@ internal fun HistoryContent(
                         Text(notesStatus, color = Muted, style = MaterialTheme.typography.bodySmall)
                         if (notesBusy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Blue)
                     }
-                    if (currentMeeting != null) {
-                        OutlinedButton(
-                            onClick = tools.onPrepareAudioDownload,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Load secure audio for playback")
-                        }
-                        tools.meetingAudioDownloadUrl?.let { downloadUrl ->
-                            val context = LocalContext.current
-                            TextButton(
-                                onClick = {
-                                    context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl))
-                                    )
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("Open secure audio outside the app (expires in 15 minutes)")
-                            }
-                        }
-                    }
                     meetingNotes?.let { notes ->
                         NotesContent(notes) { seconds ->
                             if (tools.player.loaded) {
@@ -507,6 +473,63 @@ internal fun HistoryContent(
                             notes = meetingNotes,
                             onDismiss = { showFollowUpDraft = false }
                         )
+                    }
+                        }
+                        2 -> {
+                    MeetingAnnotations(
+                        marks = tools.meetingMarks,
+                        notes = tools.humanNotes,
+                        onAddBookmark = tools.onAddBookmark,
+                        onDeleteBookmark = tools.onDeleteBookmark,
+                        onAddHumanNote = tools.onAddHumanNote,
+                        onPlayFrom = tools.onPlayFrom
+                    )
+                        }
+                        3 -> {
+                    MeetingTranscriptView(currentMeeting, tools)
+                    Text(
+                        listOfNotNull(currentMeeting.source, currentMeeting.language, currentMeeting.model).joinToString(" · "),
+                        color = Muted,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                        }
+                        4 -> {
+                    PlayerBar(
+                        tools.player,
+                        tools.onTogglePlay,
+                        tools.onSeekMs,
+                        tools.onSpeedChange,
+                        tools.onSkipSilenceChange,
+                        tools.onTrimChange,
+                        tools.onSaveClip,
+                        tools.audioClipStatus,
+                        tools.savedAudioClips,
+                        tools.shareableAudioClipIds,
+                        tools.onSaveNamedClip,
+                        tools.onDeleteNamedClip,
+                        tools.onShareNamedClip
+                    if (currentMeeting != null) {
+                        OutlinedButton(
+                            onClick = tools.onPrepareAudioDownload,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Load secure audio for playback")
+                        }
+                        tools.meetingAudioDownloadUrl?.let { downloadUrl ->
+                            val context = LocalContext.current
+                            TextButton(
+                                onClick = {
+                                    context.startActivity(
+                                        Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl))
+                                    )
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Open secure audio outside the app (expires in 15 minutes)")
+                            }
+                        }
+                    }
+                        }
                     }
                 }
             }
