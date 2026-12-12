@@ -115,6 +115,7 @@ private val REMOVABLE_STATUSES = setOf("failed", "cancelled")
  * Lazily composed list: only the rows on screen are built, so hundreds of recordings stay smooth.
  * An opened transcript sits above the list and is scrolled into view.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun HistoryContent(
     modifier: Modifier,
