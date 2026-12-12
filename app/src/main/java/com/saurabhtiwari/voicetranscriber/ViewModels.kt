@@ -435,6 +435,78 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         }
     }
 
+    /**
+     * Automatic notes are opt-in. The preference endpoint stores the choice; it does not
+     * enqueue work itself, so Android explicitly queues notes after a transcript is synced.
+     * This runs independently of the transcription coroutine so a notes-worker outage cannot
+     * turn a successful transcript into a failed transcription.
+     */
+    private fun maybeGenerateAutomaticNotes(meetingId: String) {
+        viewModelScope.launch {
+            try {
+                val preferences = backend.getMeetingIntelligencePreferences()
+                if (!preferences.optBoolean("auto_generate_notes", false)) return@launch
+                val templateId = preferences.optString("default_template_id")
+                    .takeIf { it.isNotBlank() && it != "null"" }
+                    ?: "00000000-0000-0000-0000-000000000001"
+                var response = backend.generateMeetingNotes(
+                    meetingId = meetingId,
+                    templateId = templateId,
+                    regenerate = false,
+                    tone = "professional",
+                    outputLanguage = "auto"
+                )
+                var status = response.optString("status")
+                val jobId = response.optString("job_id").takeIf { it.isNotBlank() && it != "null" }
+                if (status != "succeeded" && jobId != null) {
+                    if (currentMeeting?.meetingId == meetingId) {
+                        meetingNotesStatus = "Automatic meeting notes queued…"
+                    }
+                    for (attempt in 0 until NOTES_POLL_ATTEMPTS) {
+                        if (status == "failed" || status == "cancelled") break
+                        delay(2_500)
+                        response = backend.getMeetingNotesJob(meetingId, jobId)
+                        status = response.optString("status")
+                        if (currentMeeting?.meetingId == meetingId) {
+                            meetingNotesStatus = when (status) {
+                                "queued" -> "Automatic meeting notes queued…"
+                                "processing" -> "Generating automatic meeting notes…"
+                                "succeeded" -> "Automatic meeting notes are ready."
+                                else -> meetingNotesStatus
+                            }
+                        }
+                        if (status == "succeeded") break
+                    }
+                }
+                if (status == "succeeded") {
+                    val notes = backend.getMeetingNotes(
+                        meetingId = meetingId,
+                        templateId = templateId,
+                        tone = "professional",
+                        outputLanguage = "auto"
+                    ).optJSONObject("notes")
+                    if (currentMeeting?.meetingId == meetingId && !notesBusy) {
+                        meetingNotes = notes
+                        meetingNotesStatus = if (notes != null) {
+                            "Automatic notes saved to your shared workspace."
+                        } else {
+                            "Automatic notes completed. Reopen this meeting to load them."
+                        }
+                    }
+                } else if (status == "failed" && currentMeeting?.meetingId == meetingId) {
+                    meetingNotesStatus = response.optString("error_code")
+                        .ifBlank { "Automatic notes could not be generated. Your transcript is safe." }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (currentMeeting?.meetingId == meetingId) {
+                    meetingNotesStatus = "Transcript saved. Automatic notes will need to be retried."
+                }
+            }
+        }
+    }
+
     fun onScreenEntered() {
         loadMeetingIntelligencePreferences()
         refreshHistory()
@@ -687,6 +759,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                         withContext(Dispatchers.IO) { audioLinks.link(AudioKeys.meeting(meetingId), audio.name) }
                     }
                     showMeeting(meeting)
+                    maybeGenerateAutomaticNotes(meetingId)
                     transcriber.postStatus("Transcription complete. Transcript synced to your workspace.")
                     tab = WorkspaceTab.HISTORY
                 } else {
@@ -805,6 +878,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                     }
                     meetingNotes = null
                     showMeeting(meeting, extraKeys = listOf(AudioKeys.job(job.jobId)))
+                    maybeGenerateAutomaticNotes(meetingId)
                     tab = WorkspaceTab.HISTORY
                     refreshHistory()
                 } else if (job.status == "cancelled") {
