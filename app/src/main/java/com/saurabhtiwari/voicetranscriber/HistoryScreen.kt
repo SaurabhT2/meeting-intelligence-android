@@ -263,6 +263,16 @@ internal fun HistoryContent(
                     }
                     when (selectedMeetingDetailTab) {
                         0 -> {
+                    meetingNotes?.let { notes ->
+                        NotesOverviewContent(notes) { seconds ->
+                            if (tools.player.loaded) {
+                                tools.onPlayFrom(seconds)
+                            } else {
+                                pendingNoteSeekSeconds = seconds
+                                tools.onPrepareAudioDownload()
+                            }
+                        }
+                    }
                     MeetingActionBar(
                         currentMeeting.title,
                         tools,
@@ -477,6 +487,16 @@ internal fun HistoryContent(
                     }
                         }
                         2 -> {
+                    meetingNotes?.let { notes ->
+                        NotesActionsContent(notes) { seconds ->
+                            if (tools.player.loaded) {
+                                tools.onPlayFrom(seconds)
+                            } else {
+                                pendingNoteSeekSeconds = seconds
+                                tools.onPrepareAudioDownload()
+                            }
+                        }
+                    }
                     MeetingAnnotations(
                         marks = tools.meetingMarks,
                         notes = tools.humanNotes,
