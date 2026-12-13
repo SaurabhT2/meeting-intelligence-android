@@ -1429,6 +1429,17 @@ class WorkspaceBackend(context: Context) : OfflineTranscriptSyncBackend {
         }
     }
 
+    suspend fun exportCalendarIcs(): String = authed { token ->
+        val content = requestText(
+            "GET",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/calendar/ics",
+            headers = mapOf("Accept" to "text/calendar"),
+            bearerToken = token
+        )
+        require(content.isNotBlank()) { "Calendar export returned an empty file." }
+        content
+    }
+
     suspend fun loadIntegrationDirectory(): IntegrationDirectory = authed { token ->
         requestJson(
             "GET",
