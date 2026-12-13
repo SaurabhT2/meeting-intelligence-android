@@ -2336,6 +2336,25 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         }
     }
 
+    fun saveReminderPreferences(timezone: String, remindersEnabled: Boolean, leadDays: List<Int>) {
+        val current = notificationPrefs ?: return
+        val cleanTimezone = timezone.trim()
+        if (cleanTimezone.isEmpty() || leadDays.isEmpty()) {
+            workflowError = "Choose a valid IANA timezone and at least one reminder lead time."
+            return
+        }
+        workflowCall("Unable to save reminder settings.") {
+            notificationPrefs = backend.saveNotificationPrefs(
+                current.copy(
+                    timezone = cleanTimezone,
+                    remindersEnabled = remindersEnabled,
+                    reminderLeadDays = leadDays.distinct().sortedDescending()
+                )
+            )
+            workflowNotice = "Reminder preferences saved."
+        }
+    }
+
     /** Enables or disables FCM push. The caller has already obtained the notification permission. */
     fun setPushEnabled(enabled: Boolean) {
         val current = notificationPrefs ?: return
