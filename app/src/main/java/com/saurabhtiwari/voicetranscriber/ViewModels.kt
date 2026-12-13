@@ -182,6 +182,13 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
     var commitmentEvents by mutableStateOf(emptyMap<String, List<WorkspaceCommitmentEvent>>())
         private set
 
+    var promiseDeliveryReport by mutableStateOf<PromiseDeliveryReport?>(null)
+        private set
+    var promiseDeliveryLoading by mutableStateOf(false)
+        private set
+    var promiseDeliveryError by mutableStateOf("")
+        private set
+
     var workflowSnapshot by mutableStateOf<MyActionsSnapshot?>(null)
         private set
     var workflowLoading by mutableStateOf(false)
@@ -1851,6 +1858,22 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                 actionsError = describe(error, "Unable to load your actions.")
             } finally {
                 actionsLoading = false
+            }
+        }
+    }
+
+    fun refreshPromiseDelivery(windowDays: Int = 90) {
+        viewModelScope.launch {
+            promiseDeliveryLoading = true
+            promiseDeliveryError = ""
+            try {
+                promiseDeliveryReport = backend.loadPromiseDelivery(windowDays)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                promiseDeliveryError = describe(error, "Promise-to-delivery analytics could not be loaded.")
+            } finally {
+                promiseDeliveryLoading = false
             }
         }
     }
