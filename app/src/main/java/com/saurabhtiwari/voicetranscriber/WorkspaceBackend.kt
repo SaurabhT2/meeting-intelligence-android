@@ -1292,6 +1292,12 @@ class WorkspaceBackend(context: Context) : OfflineTranscriptSyncBackend {
         JSONArray(response.ifBlank { "[]" }).toWorkspaceCommitmentEvents()
     }
 
+    suspend fun loadPromiseDelivery(windowDays: Int = 90): PromiseDeliveryReport = authed { token ->
+        val url = Uri.parse(WorkspaceConfig.API_BASE_URL + "/api/v1/memory/promise-delivery")
+            .buildUpon().appendQueryParameter("window_days", windowDays.toString()).build()
+        requestJson("GET", url.toString(), bearerToken = token).toPromiseDeliveryReport()
+    }
+
     // ---- Phase 5: My Actions, approvals, audit/rollback, notifications, push -----------------
 
     /** P5-11: unified commitments + workflow actions + pending approvals. */
