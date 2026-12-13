@@ -218,7 +218,7 @@ internal fun MeetingWorkspaceScreen(
                         ) {
                             DropdownMenuItem(
                                 text = { Text("Transcribe") },
-                                onClick = { commandMenuExpanded = false; vm.tab = WorkspaceTab.TRANSCRIBE }
+                                onClick = { commandMenuExpanded = false; vm.tab = WorkspaceTab.TRANSCRIBE; vm.loadCustomVocabulary() }
                             )
                             DropdownMenuItem(
                                 text = { Text("Executive memory") },
@@ -262,7 +262,8 @@ internal fun MeetingWorkspaceScreen(
                 selectedTab = vm.tab,
                 onTabSelected = { selected ->
                     when (selected) {
-                        WorkspaceTab.OVERVIEW, WorkspaceTab.TRANSCRIBE, WorkspaceTab.LOCATION -> vm.tab = selected
+                        WorkspaceTab.OVERVIEW, WorkspaceTab.LOCATION -> vm.tab = selected
+                        WorkspaceTab.TRANSCRIBE -> { vm.tab = selected; vm.loadCustomVocabulary() }
                         WorkspaceTab.HISTORY -> {
                             vm.tab = selected
                             vm.refreshHistory()
@@ -316,9 +317,10 @@ internal fun MeetingWorkspaceScreen(
                         onRecord = { requestRecording() },
                         onUpload = {
                             vm.tab = WorkspaceTab.TRANSCRIBE
+                            vm.loadCustomVocabulary()
                             audioPicker.launch(arrayOf("audio/*", "video/mp4"))
                         },
-                        onTranscribe = { vm.tab = WorkspaceTab.TRANSCRIBE },
+                        onTranscribe = { vm.tab = WorkspaceTab.TRANSCRIBE; vm.loadCustomVocabulary() },
                         onHistory = { vm.tab = WorkspaceTab.HISTORY; vm.refreshHistory() },
                         autoGenerateNotes = vm.autoGenerateNotes,
                         preferencesLoading = vm.preferencesLoading,
@@ -372,6 +374,8 @@ internal fun MeetingWorkspaceScreen(
                         cloudBusy = vm.cloudBusy,
                         cloudStatus = vm.cloudStatus,
                         cloudJob = vm.cloudJob,
+                        customVocabulary = vm.customVocabulary,
+                        onCustomVocabularyChange = vm::updateCustomVocabulary,
                         onLocalTranscribe = { localOnly -> vm.startLocalTranscription(localOnly) },
                         onCloudTranscribe = { model, prompt -> vm.startSharedGpuTranscription(model, prompt) },
                         onCancelLocal = { vm.cancelLocalTranscription() },
