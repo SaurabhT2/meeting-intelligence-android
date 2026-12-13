@@ -287,46 +287,92 @@ private fun buildFollowUpBody(meetingTitle: String, notes: JSONObject, tone: Str
 }
 
 @Composable
+internal fun NotesOverviewContent(notes: JSONObject, onSeek: ((Double) -> Unit)?) {
+    val summary = notes.optString("executive_summary")
+    if (summary.isNotBlank()) {
+        Text("Meeting summary", fontWeight = FontWeight.SemiBold)
+        Text(summary, style = MaterialTheme.typography.bodySmall, color = Muted)
+    }
+    NotesGroup("Key discussion points", notes.optJSONArray("key_points"), onSeek, limit = 6)
+    NotesGroup("Decisions", notes.optJSONArray("decisions"), onSeek, limit = 6)
+    val participants = notes.optJSONArray("participants")
+    if (participants != null && participants.length() > 0) {
+        Text("Participants", fontWeight = FontWeight.SemiBold)
+        Text((0 until participants.length()).map { participants.optString(it) }
+            .filter { it.isNotBlank() }.joinToString(", "),
+            style = MaterialTheme.typography.bodySmall, color = Muted)
+    }
+}
+
+@Composable
+internal fun NotesActionsContent(notes: JSONObject, onSeek: ((Double) -> Unit)?) {
+    NotesGroup("Confirmed commitments", notes.optJSONArray("action_items"), onSeek, limit = 12)
+    NotesGroup("Suggested follow-ups — review before assigning", notes.optJSONArray("suggested_actions"), onSeek, limit = 12)
+}
+
+@Composable
 internal fun NotesContent(notes: JSONObject, onSeek: ((Double) -> Unit)?) {
     val summary = notes.optString("executive_summary")
     if (summary.isNotBlank()) {
         Text("Executive summary", fontWeight = FontWeight.SemiBold)
         Text(summary, style = MaterialTheme.typography.bodySmall, color = Muted)
     }
+
+    // Render the canonical fields and the optional analytical dimensions together.
+    // Custom template sections supplement these fields; they must not hide them.
+    val groups = listOf(
+        "Key points" to notes.optJSONArray("key_points"),
+        "Decisions" to notes.optJSONArray("decisions"),
+        "Action items" to notes.optJSONArray("action_items"),
+        "Open questions" to notes.optJSONArray("open_questions"),
+        "Themes" to notes.optJSONArray("themes"),
+        "Risks and blockers" to notes.optJSONArray("risks"),
+        "Opportunities" to notes.optJSONArray("opportunities"),
+        "Stakeholder positions" to notes.optJSONArray("stakeholder_positions"),
+        "Explicit sentiment" to notes.optJSONArray("sentiment_observations"),
+        "Recommendations" to notes.optJSONArray("recommendations"),
+        "Suggested follow-ups" to notes.optJSONArray("suggested_actions")
+    )
+    groups.forEach { (title, values) -> NotesGroup(title, values, onSeek, limit = 8) }
+
     val templateSections = notes.optJSONArray("sections")
-    val groups = if (templateSections != null && templateSections.length() > 0) {
-        (0 until templateSections.length()).mapNotNull { index ->
-            val section = templateSections.optJSONObject(index) ?: return@mapNotNull null
+    if (templateSections != null) {
+        for (index in 0 until templateSections.length()) {
+            val section = templateSections.optJSONObject(index) ?: continue
             val heading = section.optString("heading").ifBlank { section.optString("key") }
-            heading to section.optJSONArray("items")
+            NotesGroup(heading, section.optJSONArray("items"), onSeek, limit = 8)
         }
-    } else {
-        listOf(
-            "Key points" to notes.optJSONArray("key_points"),
-            "Decisions" to notes.optJSONArray("decisions"),
-            "Action items" to notes.optJSONArray("action_items"),
-            "Open questions" to notes.optJSONArray("open_questions"),
-            "Risks and blockers" to NoteItems.risks(notes),
-            "Next steps" to notes.optJSONArray("next_steps")
-        )
     }
-    groups.forEach { (title, values) ->
-        if (values != null && values.length() > 0) {
-            Text(title, fontWeight = FontWeight.SemiBold)
-            for (index in 0 until minOf(values.length(), 8)) {
-                val item = NoteItems.at(values, index) ?: continue
-                val text = NoteItems.text(item)
-                if (text.isNotBlank()) {
-                    val start = NoteItems.startSeconds(item)
-                    val stamp = if (start == null) "" else "[" + SpeakerTranscripts.formatTimestamp(start) + "] "
-                    Text(
-                        "• " + stamp + text,
-                        color = Muted,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = if (onSeek != null && start != null) Modifier.clickable { onSeek(start) } else Modifier
-                    )
-                }
-            }
+    val participants = notes.optJSONArray("participants")
+    if (participants != null && participants.length() > 0) {
+        Text("Participants", fontWeight = FontWeight.SemiBold)
+        Text((0 until participants.length()).map { participants.optString(it) }
+            .filter { it.isNotBlank() }.joinToString(", "),
+            style = MaterialTheme.typography.bodySmall, color = Muted)
+    }
+}
+
+@Composable
+private fun NotesGroup(
+    title: String,
+    values: org.json.JSONArray?,
+    onSeek: ((Double) -> Unit)?,
+    limit: Int
+) {
+    if (values == null || values.length() == 0) return
+    Text(title, fontWeight = FontWeight.SemiBold)
+    for (index in 0 until minOf(values.length(), limit)) {
+        val item = NoteItems.at(values, index) ?: continue
+        val text = NoteItems.text(item)
+        if (text.isNotBlank()) {
+            val start = NoteItems.startSeconds(item)
+            val stamp = if (start == null) "" else "[" + SpeakerTranscripts.formatTimestamp(start) + "] "
+            Text(
+                "• " + stamp + text,
+                color = Muted,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = if (onSeek != null && start != null) Modifier.clickable { onSeek(start) } else Modifier
+            )
         }
     }
 }
