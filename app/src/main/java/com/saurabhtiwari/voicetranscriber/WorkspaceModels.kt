@@ -225,3 +225,79 @@ data class WorkspaceNotesTemplate(
     val description: String,
     val isBuiltin: Boolean
 )
+
+
+data class SpecialistAgentDescriptor(
+    val name: String,
+    val description: String,
+    val autonomy: String
+)
+
+data class SpecialistAgentCitation(
+    val evidenceId: String,
+    val meetingId: String?,
+    val title: String,
+    val startSeconds: Double?,
+    val quote: String
+)
+
+data class SpecialistAgentProposal(
+    val workflowActionId: String,
+    val approvalId: String,
+    val status: String,
+    val requiresApproval: Boolean,
+    val draft: String
+)
+
+data class SpecialistAgentResult(
+    val agent: String,
+    val status: String,
+    val answer: String,
+    val citations: List<SpecialistAgentCitation>,
+    val confidence: String?,
+    val proposedAction: SpecialistAgentProposal?
+)
+
+fun JSONArray.toSpecialistAgentDescriptors(): List<SpecialistAgentDescriptor> =
+    (0 until length()).mapNotNull { index ->
+        optJSONObject(index)?.let { row ->
+            SpecialistAgentDescriptor(
+                name = row.optString("name"),
+                description = row.optString("description"),
+                autonomy = row.optString("autonomy")
+            )
+        }
+    }
+
+fun JSONObject.toSpecialistAgentResult(): SpecialistAgentResult {
+    val citationRows = optJSONArray("citations") ?: JSONArray()
+    val citations = (0 until citationRows.length()).mapNotNull { index ->
+        citationRows.optJSONObject(index)?.let { row ->
+            SpecialistAgentCitation(
+                evidenceId = row.optString("evidence_id"),
+                meetingId = if (row.isNull("meeting_id")) null else row.optString("meeting_id"),
+                title = row.optString("title"),
+                startSeconds = if (row.isNull("start_seconds")) null
+                    else row.optDouble("start_seconds").takeIf { it.isFinite() },
+                quote = row.optString("quote")
+            )
+        }
+    }
+    val proposal = optJSONObject("proposed_action")?.let { row ->
+        SpecialistAgentProposal(
+            workflowActionId = row.optString("workflow_action_id"),
+            approvalId = row.optString("approval_id"),
+            status = row.optString("status"),
+            requiresApproval = row.optBoolean("requires_approval"),
+            draft = row.optString("draft")
+        )
+    }
+    return SpecialistAgentResult(
+        agent = optString("agent"),
+        status = optString("status"),
+        answer = optString("answer"),
+        citations = citations,
+        confidence = if (isNull("confidence")) null else optString("confidence"),
+        proposedAction = proposal
+    )
+}
