@@ -54,6 +54,7 @@ import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -201,6 +202,12 @@ internal fun MeetingWorkspaceScreen(
                     }
                 },
                 actions = {
+                    androidx.compose.material3.IconButton(onClick = {
+                        vm.tab = WorkspaceTab.INTEGRATIONS
+                        vm.refreshIntegrations()
+                    }) {
+                        androidx.compose.material3.Icon(Icons.Default.Settings, contentDescription = "Integrations and notifications", tint = Ink)
+                    }
                     Box {
                         androidx.compose.material3.IconButton(onClick = { commandMenuExpanded = true }) {
                             androidx.compose.material3.Icon(Icons.Default.Menu, contentDescription = "Open command center", tint = Ink)
@@ -267,6 +274,10 @@ internal fun MeetingWorkspaceScreen(
                         WorkspaceTab.AGENTS -> {
                             vm.tab = selected
                             vm.refreshSpecialistAgents()
+                        }
+                        WorkspaceTab.INTEGRATIONS -> {
+                            vm.tab = selected
+                            vm.refreshIntegrations()
                         }
                     }
                 }
@@ -373,6 +384,9 @@ internal fun MeetingWorkspaceScreen(
                 }
                 WorkspaceTab.AGENTS -> ScrollingTab {
                     SpecialistAgentsContent(vm)
+                }
+                WorkspaceTab.INTEGRATIONS -> ScrollingTab {
+                    IntegrationsContent(vm)
                 }
                 WorkspaceTab.ACTIONS -> Column(Modifier.weight(1f)) {
                     ActionsTabContent(vm)

@@ -301,3 +301,75 @@ fun JSONObject.toSpecialistAgentResult(): SpecialistAgentResult {
         proposedAction = proposal
     )
 }
+
+
+data class IntegrationProvider(
+    val provider: String,
+    val category: String,
+    val mode: String,
+    val status: String
+)
+
+data class IntegrationConnection(
+    val id: String,
+    val provider: String,
+    val status: String,
+    val externalAccountId: String?
+)
+
+data class IntegrationWebhook(
+    val id: String,
+    val name: String,
+    val targetUrl: String,
+    val eventTypes: List<String>,
+    val enabled: Boolean
+)
+
+data class IntegrationDirectory(
+    val providers: List<IntegrationProvider>,
+    val connections: List<IntegrationConnection>,
+    val webhooks: List<IntegrationWebhook>
+)
+
+fun JSONObject.toIntegrationDirectory(): IntegrationDirectory {
+    val providers = optJSONArray("providers") ?: JSONArray()
+    val connections = optJSONArray("connections") ?: JSONArray()
+    val webhooks = optJSONArray("webhooks") ?: JSONArray()
+    return IntegrationDirectory(
+        providers = (0 until providers.length()).mapNotNull { index ->
+            providers.optJSONObject(index)?.let { row ->
+                IntegrationProvider(
+                    provider = row.optString("provider"),
+                    category = row.optString("category"),
+                    mode = row.optString("mode"),
+                    status = row.optString("status")
+                )
+            }
+        },
+        connections = (0 until connections.length()).mapNotNull { index ->
+            connections.optJSONObject(index)?.let { row ->
+                IntegrationConnection(
+                    id = row.optString("id"),
+                    provider = row.optString("provider"),
+                    status = row.optString("status"),
+                    externalAccountId = if (row.isNull("external_account_id")) null
+                        else row.optString("external_account_id")
+                )
+            }
+        },
+        webhooks = (0 until webhooks.length()).mapNotNull { index ->
+            webhooks.optJSONObject(index)?.let { row ->
+                val events = row.optJSONArray("event_types") ?: JSONArray()
+                IntegrationWebhook(
+                    id = row.optString("id"),
+                    name = row.optString("name"),
+                    targetUrl = row.optString("target_url"),
+                    eventTypes = (0 until events.length()).mapNotNull { eventIndex ->
+                        events.optString(eventIndex).takeIf { it.isNotBlank() }
+                    },
+                    enabled = row.optBoolean("enabled")
+                )
+            }
+        }
+    )
+}
