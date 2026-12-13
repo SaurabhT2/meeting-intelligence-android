@@ -23,6 +23,8 @@ import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -38,121 +40,61 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun OverviewContent(
-    email: String,
-    recordingCount: Int,
-    completedCount: Int,
-    processingCount: Int,
-    attentionCount: Int,
-    onRecord: () -> Unit,
-    onUpload: () -> Unit,
-    onTranscribe: () -> Unit,
-    onHistory: () -> Unit,
-    autoGenerateNotes: Boolean,
-    preferencesLoading: Boolean,
-    onAutoGenerateNotesChange: (Boolean) -> Unit
+    onNew: () -> Unit,
+    onPrior: () -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Good to see you.", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Ink)
-            Text(
-                "Record a meeting or bring an existing audio file into your private workspace.",
-                style = MaterialTheme.typography.bodySmall,
-                color = Muted
-            )
-            Text(email, style = MaterialTheme.typography.labelSmall, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatCard("Recordings", recordingCount.toString(), Icons.Default.AudioFile, Modifier.weight(1f))
-            StatCard("Transcripts", completedCount.toString(), Icons.Default.CheckCircle, Modifier.weight(1f))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatCard("Processing", processingCount.toString(), Icons.Default.AccessTime, Modifier.weight(1f))
-            StatCard("Needs attention", attentionCount.toString(), Icons.Default.Refresh, Modifier.weight(1f))
-        }
-        WorkspaceCard {
-            PanelHeading(
-                icon = Icons.Default.Mic,
-                title = "Record a meeting",
-                subtitle = "Capture audio directly on this device.",
-                tag = "01 / RECORD"
-            )
-            Text(
-                "Your recording is saved on this phone. Choose local transcription or explicitly send it to your shared GPU worker.",
-                style = MaterialTheme.typography.bodySmall,
-                color = Muted
-            )
-            Button(
-                onClick = onRecord,
-                modifier = Modifier.fillMaxWidth().height(46.dp),
-                shape = RoundedCornerShape(9.dp)
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text(
+            "Engagements",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            color = Ink
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Card(
+                onClick = onNew,
+                modifier = Modifier.weight(1f).height(132.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = BlueTint)
             ) {
-                androidx.compose.material3.Icon(Icons.Default.Mic, null)
-                Spacer(Modifier.width(8.dp))
-                Text("Start recording")
-            }
-        }
-        WorkspaceCard {
-            PanelHeading(
-                icon = Icons.Default.CloudUpload,
-                title = "Transcribe a recording",
-                subtitle = "Upload a file or choose where transcription runs.",
-                tag = "02 / AUDIO"
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onUpload, modifier = Modifier.weight(1f)) {
-                    androidx.compose.material3.Icon(Icons.Default.FolderOpen, null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Choose audio")
-                }
-                Button(onClick = onTranscribe, modifier = Modifier.weight(1f)) {
-                    Text("Transcription options")
-                }
-            }
-        }
-        WorkspaceCard {
-            PanelHeading(
-                icon = Icons.Default.AutoAwesome,
-                title = "Automatic meeting summaries",
-                subtitle = "Choose whether summaries are generated after transcription.",
-                tag = "OPTIONAL AUTOMATION"
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("Generate a summary automatically", fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "Opt in to send transcript text to your configured notes inference endpoint for a General meeting summary after the transcript is saved. Endpoint location and retention are controlled by your workspace configuration.",
-                        color = Muted,
-                        style = MaterialTheme.typography.bodySmall
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    androidx.compose.material3.Icon(
+                        Icons.Default.CloudUpload,
+                        contentDescription = null,
+                        tint = Blue,
+                        modifier = Modifier.size(25.dp)
                     )
+                    Text("New", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = Ink)
                 }
-                Switch(
-                    checked = autoGenerateNotes,
-                    onCheckedChange = onAutoGenerateNotesChange,
-                    enabled = !preferencesLoading
-                )
             }
-        }
-        WorkspaceCard {
-            PanelHeading(
-                icon = Icons.Default.History,
-                title = "My recordings",
-                subtitle = "See uploads, processing status and transcripts across devices.",
-                tag = "03 / REVIEW"
-            )
-            OutlinedButton(onClick = onHistory, modifier = Modifier.fillMaxWidth()) {
-                androidx.compose.material3.Icon(Icons.Default.LibraryMusic, null)
-                Spacer(Modifier.width(7.dp))
-                Text("Open recording history")
+            Card(
+                onClick = onPrior,
+                modifier = Modifier.weight(1f).height(132.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = BlueTint)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    androidx.compose.material3.Icon(
+                        Icons.Default.History,
+                        contentDescription = null,
+                        tint = Blue,
+                        modifier = Modifier.size(25.dp)
+                    )
+                    Text("Prior", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = Ink)
+                }
             }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            androidx.compose.material3.Icon(Icons.Default.Lock, null, tint = Green, modifier = Modifier.size(15.dp))
-            Text("Private by design · Local audio stays on your device until you choose upload.", style = MaterialTheme.typography.labelSmall, color = Muted)
         }
     }
-}
-
-@Composable
+}@Composable
 internal fun LivePanel(lines: List<LiveLine>, status: String) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(BlueTint).padding(12.dp),
