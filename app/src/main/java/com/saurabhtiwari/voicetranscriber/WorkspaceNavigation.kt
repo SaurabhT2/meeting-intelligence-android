@@ -5,6 +5,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Text
@@ -39,6 +40,12 @@ internal fun WorkspaceNavigationBar(
             onClick = { onTabSelected(WorkspaceTab.ASK) },
             icon = { androidx.compose.material3.Icon(Icons.Default.AutoAwesome, null) },
             label = { Text("Ask") }
+        )
+        NavigationBarItem(
+            selected = selectedTab == WorkspaceTab.AGENTS,
+            onClick = { onTabSelected(WorkspaceTab.AGENTS) },
+            icon = { androidx.compose.material3.Icon(Icons.Default.Psychology, null) },
+            label = { Text("Agents") }
         )
     }
 }

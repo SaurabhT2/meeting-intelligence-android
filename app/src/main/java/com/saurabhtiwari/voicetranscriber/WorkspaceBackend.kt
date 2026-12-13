@@ -1406,6 +1406,42 @@ class WorkspaceBackend(context: Context) : OfflineTranscriptSyncBackend {
         }
     }
 
+    suspend fun loadSpecialistAgents(): List<SpecialistAgentDescriptor> = authed { token ->
+        val response = requestText(
+            "GET",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/agents",
+            bearerToken = token
+        )
+        JSONArray(response.ifBlank { "[]" }).toSpecialistAgentDescriptors()
+    }
+
+    suspend fun runSpecialistAgent(
+        name: String,
+        question: String,
+        meetingId: String?,
+        entityId: String?,
+        createProposal: Boolean,
+        idempotencyKey: String?
+    ): SpecialistAgentResult = authed { token ->
+        val cleanQuestion = question.trim()
+        require(cleanQuestion.length in 3..4000) { "Enter a question between 3 and 4,000 characters." }
+        val meetingIds = JSONArray().apply {
+            meetingId?.trim()?.takeIf { it.isNotEmpty() }?.let(::put)
+        }
+        val body = JSONObject()
+            .put("question", cleanQuestion)
+            .put("meeting_ids", meetingIds)
+            .put("entity_id", entityId?.trim()?.takeIf { it.isNotEmpty() } ?: JSONObject.NULL)
+            .put("create_proposal", createProposal)
+            .put("idempotency_key", if (createProposal) (idempotencyKey ?: UUID.randomUUID().toString()) else JSONObject.NULL)
+        requestJson(
+            "POST",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/agents/${Uri.encode(name)}/run",
+            bearerToken = token,
+            body = body
+        ).toSpecialistAgentResult()
+    }
+
     /** Loads the owner-scoped daily/weekly Executive Memory briefing. */
     suspend fun loadExecutiveMemoryBriefing(period: String = "week"): ExecutiveMemoryBriefing {
         val url = Uri.parse(WorkspaceConfig.API_BASE_URL + "/api/v1/memory/briefing")

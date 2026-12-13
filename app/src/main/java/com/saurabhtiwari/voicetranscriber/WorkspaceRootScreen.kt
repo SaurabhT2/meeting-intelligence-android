@@ -264,6 +264,10 @@ internal fun MeetingWorkspaceScreen(
                             vm.tab = selected
                             vm.refreshHistory()
                         }
+                        WorkspaceTab.AGENTS -> {
+                            vm.tab = selected
+                            vm.refreshSpecialistAgents()
+                        }
                     }
                 }
             )
@@ -366,6 +370,9 @@ internal fun MeetingWorkspaceScreen(
                         meetings = vm.history,
                         ask = { AskMeetingsContent(backend = assistantBackend) }
                     )
+                }
+                WorkspaceTab.AGENTS -> ScrollingTab {
+                    SpecialistAgentsContent(vm)
                 }
                 WorkspaceTab.ACTIONS -> Column(Modifier.weight(1f)) {
                     ActionsTabContent(vm)

@@ -28,7 +28,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
-enum class WorkspaceTab { OVERVIEW, TRANSCRIBE, HISTORY, ACTIONS, MEMORY, LOCATION, ASK }
+enum class WorkspaceTab { OVERVIEW, TRANSCRIBE, HISTORY, ACTIONS, MEMORY, LOCATION, ASK, AGENTS }
 enum class TranscriptionMode { LOCAL, SHARED_GPU }
 enum class HistoryFilter { ALL, PROCESSING, COMPLETED, ATTENTION }
 
@@ -203,6 +203,16 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         private set
     var notificationPrefs by mutableStateOf<NotificationPrefs?>(null)
         private set
+    var specialistAgents by mutableStateOf(emptyList<SpecialistAgentDescriptor>())
+        private set
+    var specialistAgentsLoading by mutableStateOf(false)
+        private set
+    var specialistAgentResult by mutableStateOf<SpecialistAgentResult?>(null)
+        private set
+    var specialistAgentBusy by mutableStateOf(false)
+        private set
+    var specialistAgentError by mutableStateOf("")
+        private set
     val pushAvailable: Boolean get() = PushRegistrar.isAvailable(appContext)
 
     var executiveMemoryBriefing by mutableStateOf<ExecutiveMemoryBriefing?>(null)
@@ -211,6 +221,55 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         private set
     var memoryError by mutableStateOf("")
         private set
+
+    fun refreshSpecialistAgents() {
+        if (specialistAgentsLoading) return
+        viewModelScope.launch {
+            specialistAgentsLoading = true
+            specialistAgentError = ""
+            try {
+                specialistAgents = backend.loadSpecialistAgents()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                specialistAgentError = describe(error, "Unable to load specialist agents.")
+            } finally {
+                specialistAgentsLoading = false
+            }
+        }
+    }
+
+    fun runSpecialistAgent(
+        name: String,
+        question: String,
+        meetingId: String?,
+        entityId: String?,
+        createProposal: Boolean
+    ) {
+        if (specialistAgentBusy) return
+        viewModelScope.launch {
+            specialistAgentBusy = true
+            specialistAgentError = ""
+            specialistAgentResult = null
+            try {
+                specialistAgentResult = backend.runSpecialistAgent(
+                    name = name,
+                    question = question,
+                    meetingId = meetingId,
+                    entityId = entityId,
+                    createProposal = createProposal,
+                    idempotencyKey = if (createProposal) java.util.UUID.randomUUID().toString() else null
+                )
+                if (createProposal) workflowSnapshot = backend.loadMyActions()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                specialistAgentError = describe(error, "The specialist agent could not complete this request.")
+            } finally {
+                specialistAgentBusy = false
+            }
+        }
+    }
 
     fun refreshMemory(period: String = "week") {
         if (memoryLoading) return
