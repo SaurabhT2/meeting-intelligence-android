@@ -228,6 +228,14 @@ internal fun MeetingWorkspaceScreen(
                                 text = { Text("Location intelligence") },
                                 onClick = { commandMenuExpanded = false; vm.tab = WorkspaceTab.LOCATION }
                             )
+                            DropdownMenuItem(
+                                text = { Text("Profile settings") },
+                                onClick = { commandMenuExpanded = false; vm.tab = WorkspaceTab.PROFILE; vm.loadCustomVocabulary() }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Privacy centre") },
+                                onClick = { commandMenuExpanded = false; vm.tab = WorkspaceTab.PRIVACY; vm.refreshFeatureFlags() }
+                            )
                         }
                     }
                     Row(
@@ -278,6 +286,14 @@ internal fun MeetingWorkspaceScreen(
                         WorkspaceTab.INTEGRATIONS -> {
                             vm.tab = selected
                             vm.refreshIntegrations()
+                        }
+                        WorkspaceTab.PROFILE -> {
+                            vm.tab = selected
+                            vm.loadCustomVocabulary()
+                        }
+                        WorkspaceTab.PRIVACY -> {
+                            vm.tab = selected
+                            vm.refreshFeatureFlags()
                         }
                     }
                 }
@@ -387,6 +403,12 @@ internal fun MeetingWorkspaceScreen(
                 }
                 WorkspaceTab.INTEGRATIONS -> ScrollingTab {
                     IntegrationsContent(vm)
+                }
+                WorkspaceTab.PROFILE -> ScrollingTab {
+                    ProfileSettingsContent(vm)
+                }
+                WorkspaceTab.PRIVACY -> ScrollingTab {
+                    PrivacyCentreContent(vm)
                 }
                 WorkspaceTab.ACTIONS -> Column(Modifier.weight(1f)) {
                     ActionsTabContent(vm)
