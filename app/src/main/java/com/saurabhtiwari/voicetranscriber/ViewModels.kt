@@ -169,6 +169,19 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
     var actionsError by mutableStateOf("")
         private set
 
+    var commitments by mutableStateOf(emptyList<WorkspaceCommitment>())
+        private set
+    var commitmentsLoading by mutableStateOf(false)
+        private set
+    var commitmentsError by mutableStateOf("")
+        private set
+    var carrySuggestions by mutableStateOf(emptyList<WorkspaceCommitment>())
+        private set
+    var expandedCommitmentId by mutableStateOf<String?>(null)
+        private set
+    var commitmentEvents by mutableStateOf(emptyMap<String, List<WorkspaceCommitmentEvent>>())
+        private set
+
     var workflowSnapshot by mutableStateOf<MyActionsSnapshot?>(null)
         private set
     var workflowLoading by mutableStateOf(false)
@@ -1838,6 +1851,98 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                 actionsError = describe(error, "Unable to load your actions.")
             } finally {
                 actionsLoading = false
+            }
+        }
+    }
+
+    fun refreshCommitments() {
+        viewModelScope.launch {
+            commitmentsLoading = true
+            commitmentsError = ""
+            try {
+                commitments = backend.loadCommitments()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                commitmentsError = describe(error, "Unable to load the commitment ledger.")
+            } finally {
+                commitmentsLoading = false
+            }
+        }
+    }
+
+    fun reviewCommitment(id: String, reviewState: String) {
+        viewModelScope.launch {
+            commitmentsError = ""
+            try {
+                val updated = backend.reviewCommitment(id, reviewState)
+                commitments = commitments.map { if (it.id == updated.id) updated else it }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                commitmentsError = describe(error, "Unable to review this commitment.")
+            }
+        }
+    }
+
+    fun closeCommitment(id: String, evidence: String) {
+        viewModelScope.launch {
+            commitmentsError = ""
+            try {
+                val updated = backend.closeCommitment(id, evidence)
+                commitments = commitments.map { if (it.id == updated.id) updated else it }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                commitmentsError = describe(error, "Unable to close this commitment.")
+            }
+        }
+    }
+
+    fun loadCarryForwardSuggestions(meetingId: String) {
+        viewModelScope.launch {
+            commitmentsError = ""
+            try {
+                carrySuggestions = backend.loadCarryForwardSuggestions(meetingId)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                commitmentsError = describe(error, "Unable to find carry-forward suggestions.")
+                carrySuggestions = emptyList()
+            }
+        }
+    }
+
+    fun carryCommitment(id: String, meetingId: String) {
+        viewModelScope.launch {
+            commitmentsError = ""
+            try {
+                backend.carryForwardCommitment(id, meetingId)
+                commitments = backend.loadCommitments()
+                carrySuggestions = backend.loadCarryForwardSuggestions(meetingId)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                commitmentsError = describe(error, "Unable to carry this commitment forward.")
+            }
+        }
+    }
+
+    fun toggleCommitmentHistory(id: String) {
+        if (expandedCommitmentId == id) {
+            expandedCommitmentId = null
+            return
+        }
+        expandedCommitmentId = id
+        if (commitmentEvents.containsKey(id)) return
+        viewModelScope.launch {
+            try {
+                val rows = backend.loadCommitmentEvents(id)
+                commitmentEvents = commitmentEvents + (id to rows)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                commitmentsError = describe(error, "Unable to load commitment history.")
             }
         }
     }
