@@ -1239,6 +1239,59 @@ class WorkspaceBackend(context: Context) : OfflineTranscriptSyncBackend {
         return (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.toWorkspaceActionItem() }
     }
 
+    /** Uses the API's durable, owner-scoped commitment ledger (never local action state). */
+    suspend fun loadCommitments(): List<WorkspaceCommitment> = authed { token ->
+        val response = requestText(
+            "GET",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/commitments?include_history=false&limit=200",
+            bearerToken = token
+        )
+        JSONArray(response.ifBlank { "[]" }).toWorkspaceCommitments()
+    }
+
+    suspend fun reviewCommitment(id: String, reviewState: String): WorkspaceCommitment = authed { token ->
+        requestJson(
+            "POST",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/commitments/$id/review",
+            bearerToken = token,
+            body = JSONObject().put("review_state", reviewState)
+        ).toWorkspaceCommitment()
+    }
+
+    suspend fun closeCommitment(id: String, evidence: String): WorkspaceCommitment = authed { token ->
+        requestJson(
+            "POST",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/commitments/$id/close",
+            bearerToken = token,
+            body = JSONObject().put("closure_evidence", evidence.trim())
+        ).toWorkspaceCommitment()
+    }
+
+    suspend fun loadCarryForwardSuggestions(meetingId: String): List<WorkspaceCommitment> = authed { token ->
+        val url = Uri.parse(WorkspaceConfig.API_BASE_URL + "/api/v1/commitments/carry-forward-suggestions")
+            .buildUpon().appendQueryParameter("meeting_id", meetingId).appendQueryParameter("limit", "50").build()
+        val response = requestText("GET", url.toString(), bearerToken = token)
+        JSONArray(response.ifBlank { "[]" }).toWorkspaceCommitments()
+    }
+
+    suspend fun carryForwardCommitment(id: String, meetingId: String): WorkspaceCommitment = authed { token ->
+        requestJson(
+            "POST",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/commitments/$id/carry-forward",
+            bearerToken = token,
+            body = JSONObject().put("meeting_id", meetingId).put("update_due_date", false)
+        ).toWorkspaceCommitment()
+    }
+
+    suspend fun loadCommitmentEvents(id: String): List<WorkspaceCommitmentEvent> = authed { token ->
+        val response = requestText(
+            "GET",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/commitments/$id/events",
+            bearerToken = token
+        )
+        JSONArray(response.ifBlank { "[]" }).toWorkspaceCommitmentEvents()
+    }
+
     // ---- Phase 5: My Actions, approvals, audit/rollback, notifications, push -----------------
 
     /** P5-11: unified commitments + workflow actions + pending approvals. */
