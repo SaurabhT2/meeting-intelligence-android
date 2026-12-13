@@ -56,7 +56,7 @@ internal fun ActionsTabContent(vm: MeetingViewModel) {
             )
             FilterChip(
                 selected = selectedPanel == "delivery",
-                onClick = { selectedPanel = "delivery"; vm.refreshPromiseDelivery() },
+                onClick = { selectedPanel = "delivery" },
                 label = { Text("Delivery") }
             )
         }
