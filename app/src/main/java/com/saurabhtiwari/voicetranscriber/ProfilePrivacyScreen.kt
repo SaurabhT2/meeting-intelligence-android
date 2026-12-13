@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
@@ -24,6 +25,28 @@ internal fun ProfileSettingsContent(vm: MeetingViewModel) {
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Profile settings", style = MaterialTheme.typography.headlineSmall)
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Automatic meeting summaries", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Generate a general meeting summary after transcription using your configured notes inference endpoint.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = vm.autoGenerateNotes,
+                        onCheckedChange = vm::updateAutoGenerateNotes,
+                        enabled = !vm.preferencesLoading
+                    )
+                }
+                if (vm.preferencesLoading) {
+                    Text("Loading meeting preferences…", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Custom vocabulary", style = MaterialTheme.typography.titleMedium)
