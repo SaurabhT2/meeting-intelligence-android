@@ -1406,6 +1406,51 @@ class WorkspaceBackend(context: Context) : OfflineTranscriptSyncBackend {
         }
     }
 
+    suspend fun loadIntegrationDirectory(): IntegrationDirectory = authed { token ->
+        requestJson(
+            "GET",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/integrations/providers",
+            bearerToken = token
+        ).toIntegrationDirectory()
+    }
+
+    suspend fun startGoogleWorkspaceOAuth(): JSONObject = authed { token ->
+        requestJson(
+            "POST",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/integrations/oauth/google/start",
+            bearerToken = token,
+            body = JSONObject()
+        )
+    }
+
+    suspend fun createIntegrationWebhook(
+        name: String,
+        targetUrl: String,
+        eventTypes: List<String>
+    ): JSONObject = authed { token ->
+        val cleanName = name.trim()
+        val cleanUrl = targetUrl.trim()
+        require(cleanName.isNotEmpty() && cleanName.length <= 120) { "Enter a webhook name." }
+        require(cleanUrl.startsWith("https://", ignoreCase = true)) { "Webhook endpoint must use HTTPS." }
+        requestJson(
+            "POST",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/integrations/webhooks",
+            bearerToken = token,
+            body = JSONObject()
+                .put("name", cleanName)
+                .put("target_url", cleanUrl)
+                .put("event_types", JSONArray(eventTypes.distinct()))
+        )
+    }
+
+    suspend fun deleteIntegrationWebhook(webhookId: String) = authed { token ->
+        requestText(
+            "DELETE",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/integrations/webhooks/$webhookId",
+            bearerToken = token
+        )
+    }
+
     suspend fun loadSpecialistAgents(): List<SpecialistAgentDescriptor> = authed { token ->
         val response = requestText(
             "GET",
