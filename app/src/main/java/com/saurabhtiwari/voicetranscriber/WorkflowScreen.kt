@@ -359,11 +359,23 @@ internal fun ReminderSettingsCard(vm: MeetingViewModel) {
             }
             Button(
                 onClick = { vm.saveReminderPreferences(timezone, remindersEnabled, leadDays.toList()) },
-                enabled = timezone.isNotBlank() && leadDays.isNotEmpty() &&
+                enabled = !vm.reminderPreferencesSaving && timezone.isNotBlank() && leadDays.isNotEmpty() &&
                     (timezone != prefs.timezone || remindersEnabled != prefs.remindersEnabled ||
                         leadDays != prefs.reminderLeadDays.toSet())
             ) {
-                Text("Save reminder preferences")
+                if (vm.reminderPreferencesSaving) {
+                    androidx.compose.material3.CircularProgressIndicator()
+                } else {
+                    Text("Save reminder preferences")
+                }
+            }
+            if (vm.reminderPreferencesError.isNotBlank()) {
+                Text(vm.reminderPreferencesError, color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall)
+            }
+            if (vm.reminderPreferencesNotice.isNotBlank()) {
+                Text(vm.reminderPreferencesNotice, color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.bodySmall)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
