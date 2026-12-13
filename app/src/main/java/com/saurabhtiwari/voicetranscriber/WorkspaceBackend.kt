@@ -311,6 +311,31 @@ class WorkspaceBackend(context: Context) : OfflineTranscriptSyncBackend {
         requestJson("GET", WorkspaceConfig.API_BASE_URL + "/api/v1/features", bearerToken = token).toWorkspaceFeatureFlags()
     }
 
+    /** Loads the signed-in user's profile vocabulary from Supabase Auth metadata. */
+    suspend fun loadCustomVocabulary(): String = authed { token ->
+        val user = requestJson(
+            "GET",
+            WorkspaceConfig.SUPABASE_URL + "/auth/v1/user",
+            headers = mapOf("apikey" to WorkspaceConfig.SUPABASE_PUBLISHABLE_KEY),
+            bearerToken = token
+        )
+        user.optJSONObject("user_metadata")?.optString("custom_vocabulary").orEmpty()
+    }
+
+    /** Updates only the custom_vocabulary key; other user metadata is preserved by Supabase Auth. */
+    suspend fun saveCustomVocabulary(value: String): String = authed { token ->
+        val clean = value.trim()
+        require(clean.length <= 2_000) { "Custom vocabulary must be 2,000 characters or fewer." }
+        val updated = requestJson(
+            "PUT",
+            WorkspaceConfig.SUPABASE_URL + "/auth/v1/user",
+            headers = mapOf("apikey" to WorkspaceConfig.SUPABASE_PUBLISHABLE_KEY),
+            bearerToken = token,
+            body = JSONObject().put("data", JSONObject().put("custom_vocabulary", clean))
+        )
+        updated.optJSONObject("user_metadata")?.optString("custom_vocabulary").orEmpty()
+    }
+
     suspend fun loadRecordings(): List<RecordingItem> {
         val userId = sessions.active()?.userId ?: throw SessionExpiredException()
         val jobsUrl = Uri.parse(WorkspaceConfig.SUPABASE_URL + "/rest/v1/transcription_jobs")
