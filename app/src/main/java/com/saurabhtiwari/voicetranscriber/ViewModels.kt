@@ -28,7 +28,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
-enum class WorkspaceTab { OVERVIEW, TRANSCRIBE, HISTORY, ACTIONS, MEMORY, LOCATION, ASK, AGENTS }
+enum class WorkspaceTab { OVERVIEW, TRANSCRIBE, HISTORY, ACTIONS, MEMORY, LOCATION, ASK, AGENTS, INTEGRATIONS }
 enum class TranscriptionMode { LOCAL, SHARED_GPU }
 enum class HistoryFilter { ALL, PROCESSING, COMPLETED, ATTENTION }
 
@@ -213,6 +213,16 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         private set
     var specialistAgentError by mutableStateOf("")
         private set
+    var integrationDirectory by mutableStateOf<IntegrationDirectory?>(null)
+        private set
+    var integrationsLoading by mutableStateOf(false)
+        private set
+    var integrationBusy by mutableStateOf(false)
+        private set
+    var integrationError by mutableStateOf("")
+        private set
+    var oneTimeWebhookSecret by mutableStateOf<String?>(null)
+        private set
     val pushAvailable: Boolean get() = PushRegistrar.isAvailable(appContext)
 
     var executiveMemoryBriefing by mutableStateOf<ExecutiveMemoryBriefing?>(null)
@@ -221,6 +231,82 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         private set
     var memoryError by mutableStateOf("")
         private set
+
+    fun refreshIntegrations() {
+        if (integrationsLoading) return
+        viewModelScope.launch {
+            integrationsLoading = true
+            integrationError = ""
+            try {
+                integrationDirectory = backend.loadIntegrationDirectory()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                integrationError = describe(error, "Unable to load integrations.")
+            } finally {
+                integrationsLoading = false
+            }
+        }
+    }
+
+    fun startGoogleWorkspaceOAuth(onAuthorizationUrl: (String) -> Unit) {
+        if (integrationBusy) return
+        viewModelScope.launch {
+            integrationBusy = true
+            integrationError = ""
+            try {
+                val response = backend.startGoogleWorkspaceOAuth()
+                onAuthorizationUrl(response.optString("authorization_url"))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                integrationError = describe(error, "Unable to start Google Workspace authorization.")
+            } finally {
+                integrationBusy = false
+            }
+        }
+    }
+
+    fun createIntegrationWebhook(name: String, targetUrl: String, eventTypes: List<String>) {
+        if (integrationBusy) return
+        viewModelScope.launch {
+            integrationBusy = true
+            integrationError = ""
+            try {
+                val created = backend.createIntegrationWebhook(name, targetUrl, eventTypes)
+                oneTimeWebhookSecret = created.optString("secret").takeIf { it.isNotBlank() }
+                integrationDirectory = backend.loadIntegrationDirectory()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                integrationError = describe(error, "Unable to create the webhook.")
+            } finally {
+                integrationBusy = false
+            }
+        }
+    }
+
+    fun deleteIntegrationWebhook(id: String) {
+        if (integrationBusy) return
+        viewModelScope.launch {
+            integrationBusy = true
+            integrationError = ""
+            try {
+                backend.deleteIntegrationWebhook(id)
+                integrationDirectory = backend.loadIntegrationDirectory()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                integrationError = describe(error, "Unable to remove the webhook.")
+            } finally {
+                integrationBusy = false
+            }
+        }
+    }
+
+    fun dismissWebhookSecret() {
+        oneTimeWebhookSecret = null
+    }
 
     fun refreshSpecialistAgents() {
         if (specialistAgentsLoading) return
