@@ -28,7 +28,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
-enum class WorkspaceTab { OVERVIEW, TRANSCRIBE, HISTORY, ACTIONS, MEMORY, LOCATION, ASK, AGENTS, INTEGRATIONS }
+enum class WorkspaceTab { OVERVIEW, TRANSCRIBE, HISTORY, ACTIONS, MEMORY, LOCATION, ASK, AGENTS, INTEGRATIONS, PROFILE, PRIVACY }
 enum class TranscriptionMode { LOCAL, SHARED_GPU }
 enum class HistoryFilter { ALL, PROCESSING, COMPLETED, ATTENTION }
 
@@ -221,6 +221,20 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         private set
     var integrationError by mutableStateOf("")
         private set
+    var featureFlags by mutableStateOf<WorkspaceFeatureFlags?>(null)
+        private set
+    var featureFlagsLoading by mutableStateOf(false)
+        private set
+    var customVocabulary by mutableStateOf("")
+        private set
+    var profileLoading by mutableStateOf(false)
+        private set
+    var profileSaving by mutableStateOf(false)
+        private set
+    var profileError by mutableStateOf("")
+        private set
+    var profileNotice by mutableStateOf("")
+        private set
     var oneTimeWebhookSecret by mutableStateOf<String?>(null)
         private set
     val pushAvailable: Boolean get() = PushRegistrar.isAvailable(appContext)
@@ -231,6 +245,62 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         private set
     var memoryError by mutableStateOf("")
         private set
+
+    fun refreshFeatureFlags() {
+        if (featureFlagsLoading) return
+        viewModelScope.launch {
+            featureFlagsLoading = true
+            try {
+                featureFlags = backend.loadFeatureFlags()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                integrationError = describe(error, "Privacy configuration could not be loaded.")
+            } finally {
+                featureFlagsLoading = false
+            }
+        }
+    }
+
+    fun loadCustomVocabulary() {
+        if (profileLoading) return
+        viewModelScope.launch {
+            profileLoading = true
+            profileError = ""
+            try {
+                customVocabulary = backend.loadCustomVocabulary()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                profileError = describe(error, "Profile preferences could not be loaded.")
+            } finally {
+                profileLoading = false
+            }
+        }
+    }
+
+    fun updateCustomVocabulary(value: String) {
+        customVocabulary = value.take(2000)
+    }
+
+    fun saveCustomVocabulary() {
+        if (profileSaving || customVocabulary.length > 2000) return
+        viewModelScope.launch {
+            profileSaving = true
+            profileError = ""
+            profileNotice = ""
+            try {
+                backend.saveCustomVocabulary(customVocabulary)
+                profileNotice = "Profile preferences saved. This vocabulary will be used for future transcription requests."
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                profileError = describe(error, "Profile preferences could not be saved.")
+            } finally {
+                profileSaving = false
+            }
+        }
+    }
 
     fun refreshIntegrations() {
         if (integrationsLoading) return
