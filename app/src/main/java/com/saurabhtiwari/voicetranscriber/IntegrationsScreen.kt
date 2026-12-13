@@ -4,6 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,6 +20,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun IntegrationsContent(vm: MeetingViewModel) {
@@ -33,6 +37,19 @@ internal fun IntegrationsContent(vm: MeetingViewModel) {
     var webhookName by remember { mutableStateOf("Meeting Intelligence webhook") }
     var webhookUrl by remember { mutableStateOf("") }
     var eventTypes by remember { mutableStateOf("action.execution_succeeded,approval.granted") }
+    var calendarExportText by remember { mutableStateOf<String?>(null) }
+    var calendarExportError by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    val createCalendarFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/calendar")) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
+                    writer.write(calendarExportText.orEmpty())
+                } ?: error("Could not open the selected file destination.")
+            }.onSuccess { calendarExportError = "Calendar export saved." }
+                .onFailure { calendarExportError = it.localizedMessage ?: "Calendar export could not be saved." }
+        }
+    }
 
     LaunchedEffect(Unit) {
         if (vm.integrationDirectory == null) vm.refreshIntegrations()
@@ -50,6 +67,25 @@ internal fun IntegrationsContent(vm: MeetingViewModel) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Calendar export", style = MaterialTheme.typography.titleMedium)
+                Text("Export meetings and open commitments as an ICS calendar file.", style = MaterialTheme.typography.bodySmall)
+                Button(
+                    onClick = {
+                        scope.launch {
+                            calendarExportError = ""
+                            runCatching { vm.exportCalendarIcs() }
+                                .onSuccess { calendarExportText = it; createCalendarFile.launch("meeting-intelligence.ics") }
+                                .onFailure { calendarExportError = it.localizedMessage ?: "Calendar export failed." }
+                        }
+                    },
+                    enabled = !vm.integrationsLoading
+                ) { Text("Export ICS") }
+                if (calendarExportError.isNotBlank()) Text(calendarExportError, style = MaterialTheme.typography.bodySmall)
+            }
+        }
 
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
