@@ -938,6 +938,10 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         currentMeeting = meeting
         currentLocalRecord = null
         loadNotesTemplates()
+        // Automatically retrieve any server-generated intelligence when a synced meeting opens.
+        // The API status endpoint advances the durable workflow and runNotes polls until the
+        // persisted artifact is available; no Local Agent business logic runs in this app.
+        loadNotes()
         onDetailChanged(
             AudioKeys.meeting(meeting.meetingId),
             meeting.title,
