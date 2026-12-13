@@ -309,22 +309,14 @@ internal fun MeetingWorkspaceScreen(
             when (vm.tab) {
                 WorkspaceTab.OVERVIEW -> ScrollingTab {
                     OverviewContent(
-                        email = session.email,
-                        recordingCount = vm.history.size,
-                        completedCount = completedCount,
-                        processingCount = processingCount,
-                        attentionCount = attentionCount,
-                        onRecord = { requestRecording() },
-                        onUpload = {
+                        onNew = {
                             vm.tab = WorkspaceTab.TRANSCRIBE
                             vm.loadCustomVocabulary()
-                            audioPicker.launch(arrayOf("audio/*", "video/mp4"))
                         },
-                        onTranscribe = { vm.tab = WorkspaceTab.TRANSCRIBE; vm.loadCustomVocabulary() },
-                        onHistory = { vm.tab = WorkspaceTab.HISTORY; vm.refreshHistory() },
-                        autoGenerateNotes = vm.autoGenerateNotes,
-                        preferencesLoading = vm.preferencesLoading,
-                        onAutoGenerateNotesChange = vm::updateAutoGenerateNotes
+                        onPrior = {
+                            vm.tab = WorkspaceTab.HISTORY
+                            vm.refreshHistory()
+                        }
                     )
                 }
                 WorkspaceTab.TRANSCRIBE -> ScrollingTab {
