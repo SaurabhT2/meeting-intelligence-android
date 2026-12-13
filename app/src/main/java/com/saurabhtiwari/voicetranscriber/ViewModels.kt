@@ -2369,10 +2369,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                 PushRegistrar.disable(appContext, backend)
             }
             notificationPrefs = backend.saveNotificationPrefs(
-                current.copy(
-                    pushEnabled = enabled,
-                    timezone = java.time.ZoneId.systemDefault().id
-                )
+                current.copy(pushEnabled = enabled)
             )
             workflowNotice = if (enabled) "Push reminders are on for this device." else "Push reminders are off."
         }
