@@ -215,6 +215,16 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         private set
     var integrationDirectory by mutableStateOf<IntegrationDirectory?>(null)
         private set
+    var privacyFeatureFlags by mutableStateOf<WorkspaceFeatureFlags?>(null)
+        private set
+    var privacyLoading by mutableStateOf(false)
+        private set
+    var customVocabulary by mutableStateOf("")
+        private set
+    var profileLoading by mutableStateOf(false)
+        private set
+    var profileSaving by mutableStateOf(false)
+        private set
     var integrationsLoading by mutableStateOf(false)
         private set
     var integrationBusy by mutableStateOf(false)
@@ -231,6 +241,56 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         private set
     var memoryError by mutableStateOf("")
         private set
+
+    fun refreshPrivacyConfiguration() {
+        if (privacyLoading) return
+        viewModelScope.launch {
+            privacyLoading = true
+            try {
+                privacyFeatureFlags = backend.loadFeatureFlags()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                integrationError = describe(error, "Unable to load privacy configuration.")
+            } finally {
+                privacyLoading = false
+            }
+        }
+    }
+
+    fun loadProfilePreferences() {
+        if (profileLoading) return
+        viewModelScope.launch {
+            profileLoading = true
+            try {
+                customVocabulary = backend.loadCustomVocabulary()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                integrationError = describe(error, "Unable to load profile preferences.")
+            } finally {
+                profileLoading = false
+            }
+        }
+    }
+
+    fun saveProfilePreferences(value: String) {
+        if (profileSaving) return
+        viewModelScope.launch {
+            profileSaving = true
+            integrationError = ""
+            try {
+                customVocabulary = backend.saveCustomVocabulary(value)
+                workflowNotice = "Profile preferences saved. Custom vocabulary will be used for future transcription requests."
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                integrationError = describe(error, "Unable to save profile preferences.")
+            } finally {
+                profileSaving = false
+            }
+        }
+    }
 
     fun refreshIntegrations() {
         if (integrationsLoading) return
