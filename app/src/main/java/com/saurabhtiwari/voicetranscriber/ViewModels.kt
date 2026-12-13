@@ -435,83 +435,6 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         }
     }
 
-    /**
-     * Automatic notes are opt-in. The preference endpoint stores the choice; it does not
-     * enqueue work itself, so Android explicitly queues notes after a transcript is synced.
-     * This runs independently of the transcription coroutine so a notes-worker outage cannot
-     * turn a successful transcript into a failed transcription.
-     */
-    private fun maybeGenerateAutomaticNotes(meetingId: String) {
-        viewModelScope.launch {
-            try {
-                val preferences = backend.getMeetingIntelligencePreferences()
-                if (!preferences.optBoolean("auto_generate_notes", false)) return@launch
-                val templateId = preferences.optString("default_template_id")
-                    .takeIf { it.isNotBlank() && it != "null" }
-                    ?: "00000000-0000-0000-0000-000000000001"
-                var response = backend.generateMeetingNotes(
-                    meetingId = meetingId,
-                    templateId = templateId,
-                    regenerate = false,
-                    tone = "professional",
-                    outputLanguage = "auto"
-                )
-                var status = response.optString("status")
-                val jobId = response.optString("job_id").takeIf { it.isNotBlank() && it != "null" }
-                if (status != "succeeded" && jobId != null) {
-                    if (currentMeeting?.meetingId == meetingId) {
-                        meetingNotesStatus = "Automatic meeting notes queued…"
-                    }
-                    for (attempt in 0 until NOTES_POLL_ATTEMPTS) {
-                        if (status == "failed" || status == "cancelled") break
-                        delay(2_500)
-                        response = backend.getMeetingNotesJob(meetingId, jobId)
-                        status = response.optString("status")
-                        if (currentMeeting?.meetingId == meetingId) {
-                            meetingNotesStatus = when (status) {
-                                "queued" -> "Automatic meeting notes queued…"
-                                "processing" -> "Generating automatic meeting notes…"
-                                "succeeded" -> "Automatic meeting notes are ready."
-                                else -> meetingNotesStatus
-                            }
-                        }
-                        if (status == "succeeded") break
-                    }
-                }
-                if (status != "succeeded" && status != "failed" && status != "cancelled" &&
-                    currentMeeting?.meetingId == meetingId
-                ) {
-                    meetingNotesStatus = "Automatic notes are still processing. Reopen or refresh this meeting later."
-                }
-                if (status == "succeeded") {
-                    val notes = backend.getMeetingNotes(
-                        meetingId = meetingId,
-                        templateId = templateId,
-                        tone = "professional",
-                        outputLanguage = "auto"
-                    ).optJSONObject("notes")
-                    if (currentMeeting?.meetingId == meetingId && !notesBusy) {
-                        meetingNotes = notes
-                        meetingNotesStatus = if (notes != null) {
-                            "Automatic notes saved to your shared workspace."
-                        } else {
-                            "Automatic notes completed. Reopen this meeting to load them."
-                        }
-                    }
-                } else if (status == "failed" && currentMeeting?.meetingId == meetingId) {
-                    meetingNotesStatus = response.optString("error_code")
-                        .ifBlank { "Automatic notes could not be generated. Your transcript is safe." }
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                if (currentMeeting?.meetingId == meetingId) {
-                    meetingNotesStatus = "Transcript saved. Automatic notes will need to be retried."
-                }
-            }
-        }
-    }
-
     fun onScreenEntered() {
         loadMeetingIntelligencePreferences()
         refreshHistory()
@@ -764,7 +687,6 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                         withContext(Dispatchers.IO) { audioLinks.link(AudioKeys.meeting(meetingId), audio.name) }
                     }
                     showMeeting(meeting)
-                    maybeGenerateAutomaticNotes(meetingId)
                     transcriber.postStatus("Transcription complete. Transcript synced to your workspace.")
                     tab = WorkspaceTab.HISTORY
                 } else {
@@ -883,7 +805,6 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                     }
                     meetingNotes = null
                     showMeeting(meeting, extraKeys = listOf(AudioKeys.job(job.jobId)))
-                    maybeGenerateAutomaticNotes(meetingId)
                     tab = WorkspaceTab.HISTORY
                     refreshHistory()
                 } else if (job.status == "cancelled") {
@@ -1017,6 +938,8 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         currentMeeting = meeting
         currentLocalRecord = null
         loadNotesTemplates()
+        // Match Web: retrieve the API-owned durable intelligence job/artifact; never enqueue from the client.
+        loadNotes()
         onDetailChanged(
             AudioKeys.meeting(meeting.meetingId),
             meeting.title,
@@ -1661,13 +1584,30 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                         outputLanguage = outputLanguage
                     )
                 } else {
-                    val latest = backend.getMeetingNotesStatus(
+                    var latest = backend.getMeetingNotesStatus(
                         meetingId, selectedNotesTemplateId, tone, outputLanguage
                     )
-                    if (latest.optString("status") == "queued" || latest.optString("status") == "processing") {
-                        latest
-                    } else {
-                        backend.getMeetingNotes(meetingId, selectedNotesTemplateId, tone, outputLanguage)
+                    // The API may enqueue automatic intelligence just after transcription commits.
+                    // Wait for that durable job to appear, matching the Web client's status polling.
+                    if (latest.optString("status") == "not_started") {
+                        meetingNotesStatus = "Transcript ready. Waiting for automatic meeting intelligence…"
+                        for (attempt in 0 until AUTO_NOTES_QUEUE_WAIT_ATTEMPTS) {
+                            delay(2_500)
+                            latest = backend.getMeetingNotesStatus(
+                                meetingId, selectedNotesTemplateId, tone, outputLanguage
+                            )
+                            if (latest.optString("status") != "not_started") break
+                        }
+                    }
+                    when (latest.optString("status")) {
+                        "queued", "processing", "failed", "cancelled" -> latest
+                        "succeeded" -> backend.getMeetingNotes(
+                            meetingId, selectedNotesTemplateId, tone, outputLanguage
+                        )
+                        else -> {
+                            meetingNotesStatus = "Transcript ready. Waiting for automatic meeting intelligence processing…"
+                            return@launch
+                        }
                     }
                 }
 
@@ -2067,6 +2007,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         private const val MAX_CLOUD_WAIT_MS = 45L * 60L * 1000L
         private const val MAX_POLL_FAILURES = 5
         private const val NOTES_POLL_ATTEMPTS = 180
+        private const val AUTO_NOTES_QUEUE_WAIT_ATTEMPTS = 12
         private const val SEARCH_DEBOUNCE_MS = 350L
 
         fun factory(ownerId: String) = viewModelFactory {
