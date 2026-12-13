@@ -33,9 +33,15 @@ internal fun IntegrationsContent(vm: MeetingViewModel) {
     var webhookName by remember { mutableStateOf("Meeting Intelligence webhook") }
     var webhookUrl by remember { mutableStateOf("") }
     var eventTypes by remember { mutableStateOf("action.execution_succeeded,approval.granted") }
+    var customVocabularyDraft by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         if (vm.integrationDirectory == null) vm.refreshIntegrations()
+        if (vm.privacyFeatureFlags == null) vm.refreshPrivacyConfiguration()
+        if (vm.customVocabulary.isEmpty()) vm.loadProfilePreferences()
+    }
+    LaunchedEffect(vm.customVocabulary) {
+        if (customVocabularyDraft == null) customVocabularyDraft = vm.customVocabulary
     }
 
     val directory = vm.integrationDirectory
@@ -50,6 +56,74 @@ internal fun IntegrationsContent(vm: MeetingViewModel) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Profile settings", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Add names, acronyms, product terms and technical vocabulary to improve future transcription accuracy.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (vm.profileLoading && customVocabularyDraft == null) {
+                    CircularProgressIndicator()
+                } else {
+                    OutlinedTextField(
+                        value = customVocabularyDraft ?: vm.customVocabulary,
+                        onValueChange = { customVocabularyDraft = it.take(2_000) },
+                        label = { Text("Custom vocabulary") },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 3,
+                        supportingText = { Text("${(customVocabularyDraft ?: vm.customVocabulary).length} / 2,000 characters") }
+                    )
+                    Button(
+                        onClick = { vm.saveProfilePreferences(customVocabularyDraft ?: vm.customVocabulary) },
+                        enabled = !vm.profileSaving && (customVocabularyDraft ?: vm.customVocabulary) != vm.customVocabulary
+                    ) {
+                        if (vm.profileSaving) CircularProgressIndicator() else Text("Save profile preferences")
+                    }
+                }
+            }
+        }
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row {
+                    Text("Privacy centre", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    TextButton(onClick = vm::refreshPrivacyConfiguration, enabled = !vm.privacyLoading) {
+                        Text(if (vm.privacyLoading) "Refreshing…" else "Refresh")
+                    }
+                }
+                val flags = vm.privacyFeatureFlags
+                if (flags == null && vm.privacyLoading) {
+                    CircularProgressIndicator()
+                } else if (flags == null) {
+                    Text("Processing configuration is unavailable. Refresh to retry.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    PrivacyFlagRow("Cloud inference", flags.cloudInference,
+                        "Keep disabled until provider, data scope, region, retention and workflow consent are approved.")
+                    PrivacyFlagRow("Shared GPU transcription", flags.sharedGpuTranscription,
+                        "Actual availability also depends on the worker heartbeat.")
+                    PrivacyFlagRow("Live transcription", flags.liveTranscription,
+                        "Client and server support do not replace device-level acceptance.")
+                    PrivacyFlagRow("Meeting assistant", flags.meetingAssistant,
+                        "Responses are grounded in owner-scoped meeting data and configured model availability.")
+                    PrivacyFlagRow("Meeting notes", flags.meetingNotes,
+                        "Release configuration and inference-provider readiness both apply.")
+                }
+                Text("Feature flags describe current configuration; they do not prove how an individual meeting was processed.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Data flow and safeguards", style = MaterialTheme.typography.titleSmall)
+                Text("Audio is captured by the client and uploaded to private storage using short-lived signed URLs. The Local Agent performs only configured local inference; the API owns job orchestration, meeting intelligence and persistence. Owner-scoped access controls protect meeting records. Workflow actions require explicit approval and retain audit history.",
+                    style = MaterialTheme.typography.bodySmall)
+                Text("Controls still incomplete", style = MaterialTheme.typography.titleSmall)
+                Text("User-configurable retention policies, a complete participant-consent kit, and account-wide export/delete workflows are not yet available. Meeting-level deletion does not imply account-wide deletion.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
 
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -202,5 +276,23 @@ internal fun IntegrationsContent(vm: MeetingViewModel) {
         if (vm.integrationError.isNotBlank()) {
             Text(vm.integrationError, color = MaterialTheme.colorScheme.error)
         }
+    }
+}
+
+
+@Composable
+private fun PrivacyFlagRow(title: String, enabled: Boolean, note: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row {
+            Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Text(
+                if (enabled) "Enabled" else "Disabled",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (enabled) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Text(note, style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
