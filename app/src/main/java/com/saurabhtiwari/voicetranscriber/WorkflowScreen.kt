@@ -323,10 +323,48 @@ private fun ReminderSettingsCard(vm: MeetingViewModel) {
         if (granted) vm.setPushEnabled(true)
     }
     val context = LocalContext.current
+    var timezone by remember(prefs.timezone) { mutableStateOf(prefs.timezone) }
+    var remindersEnabled by remember(prefs.remindersEnabled) { mutableStateOf(prefs.remindersEnabled) }
+    var leadDays by remember(prefs.reminderLeadDays) { mutableStateOf(prefs.reminderLeadDays.toSet()) }
     Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Reminders", style = MaterialTheme.typography.titleSmall)
-            Text("Timezone: ${prefs.timezone}", style = MaterialTheme.typography.bodySmall)
+            OutlinedTextField(
+                value = timezone,
+                onValueChange = { timezone = it },
+                label = { Text("Timezone (IANA)") },
+                placeholder = { Text("Asia/Kolkata") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Enable in-app due-date reminders", modifier = Modifier.weight(1f))
+                Switch(
+                    checked = remindersEnabled,
+                    onCheckedChange = { remindersEnabled = it }
+                )
+            }
+            Text("Remind before due date (days)", style = MaterialTheme.typography.labelMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(0, 1, 2, 3, 7).forEach { day ->
+                    FilterChip(
+                        selected = day in leadDays,
+                        onClick = {
+                            leadDays = if (day in leadDays) leadDays - day else leadDays + day
+                        },
+                        label = { Text(if (day == 0) "Due" else day.toString() + "d") },
+                        enabled = remindersEnabled
+                    )
+                }
+            }
+            Button(
+                onClick = { vm.saveReminderPreferences(timezone, remindersEnabled, leadDays.toList()) },
+                enabled = timezone.isNotBlank() && leadDays.isNotEmpty() &&
+                    (timezone != prefs.timezone || remindersEnabled != prefs.remindersEnabled ||
+                        leadDays != prefs.reminderLeadDays.toSet())
+            ) {
+                Text("Save reminder preferences")
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Push reminders on this device")
@@ -355,15 +393,6 @@ private fun ReminderSettingsCard(vm: MeetingViewModel) {
                         }
                     }
                 )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(listOf(1, 0) to "Day before + due day", listOf(3, 1, 0) to "3 days, 1 day, due day").forEach { (days, label) ->
-                    FilterChip(
-                        selected = prefs.reminderLeadDays.sorted() == days.sorted(),
-                        onClick = { vm.setReminderLeadDays(days) },
-                        label = { Text(label) }
-                    )
-                }
             }
         }
     }
