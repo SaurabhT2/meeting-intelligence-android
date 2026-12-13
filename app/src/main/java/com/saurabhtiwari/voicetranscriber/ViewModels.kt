@@ -2345,8 +2345,16 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
     fun saveReminderPreferences(timezone: String, remindersEnabled: Boolean, leadDays: List<Int>) {
         val current = notificationPrefs ?: return
         val cleanTimezone = timezone.trim()
-        if (cleanTimezone.isEmpty() || leadDays.isEmpty()) {
-            reminderPreferencesError = "Choose a valid IANA timezone and at least one reminder lead time."
+        val validTimezone = cleanTimezone in java.time.ZoneId.getAvailableZoneIds() ||
+            cleanTimezone == "UTC"
+        val allowedLeadDays = setOf(0, 1, 2, 3, 7)
+        if (!validTimezone) {
+            reminderPreferencesError = "Enter a valid IANA timezone, for example Asia/Kolkata."
+            reminderPreferencesNotice = ""
+            return
+        }
+        if (leadDays.isEmpty() || leadDays.any { it !in allowedLeadDays }) {
+            reminderPreferencesError = "Choose one or more supported reminder lead times (due, 1, 2, 3 or 7 days)."
             reminderPreferencesNotice = ""
             return
         }
