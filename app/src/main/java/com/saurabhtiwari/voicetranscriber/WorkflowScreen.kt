@@ -317,7 +317,7 @@ private fun HistoryDialog(history: WorkflowHistory, onClose: () -> Unit, onRollb
 }
 
 @Composable
-private fun ReminderSettingsCard(vm: MeetingViewModel) {
+internal fun ReminderSettingsCard(vm: MeetingViewModel) {
     val prefs = vm.notificationPrefs ?: return
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) vm.setPushEnabled(true)
