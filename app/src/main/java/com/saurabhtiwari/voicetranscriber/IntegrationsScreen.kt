@@ -53,6 +53,7 @@ internal fun IntegrationsContent(vm: MeetingViewModel) {
 
     LaunchedEffect(Unit) {
         if (vm.integrationDirectory == null) vm.refreshIntegrations()
+        if (vm.notificationPrefs == null) vm.refreshWorkflow()
     }
 
     val directory = vm.integrationDirectory
@@ -67,6 +68,10 @@ internal fun IntegrationsContent(vm: MeetingViewModel) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+
+        if (vm.notificationPrefs != null) {
+            ReminderSettingsCard(vm)
+        }
 
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

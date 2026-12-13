@@ -203,6 +203,12 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         private set
     var notificationPrefs by mutableStateOf<NotificationPrefs?>(null)
         private set
+    var reminderPreferencesSaving by mutableStateOf(false)
+        private set
+    var reminderPreferencesError by mutableStateOf("")
+        private set
+    var reminderPreferencesNotice by mutableStateOf("")
+        private set
     var specialistAgents by mutableStateOf(emptyList<SpecialistAgentDescriptor>())
         private set
     var specialistAgentsLoading by mutableStateOf(false)
@@ -2338,6 +2344,46 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         }
     }
 
+    fun saveReminderPreferences(timezone: String, remindersEnabled: Boolean, leadDays: List<Int>) {
+        val current = notificationPrefs ?: return
+        val cleanTimezone = timezone.trim()
+        val validTimezone = cleanTimezone in java.time.ZoneId.getAvailableZoneIds() ||
+            cleanTimezone == "UTC"
+        val allowedLeadDays = setOf(0, 1, 2, 3, 7)
+        if (!validTimezone) {
+            reminderPreferencesError = "Enter a valid IANA timezone, for example Asia/Kolkata."
+            reminderPreferencesNotice = ""
+            return
+        }
+        if (leadDays.isEmpty() || leadDays.any { it !in allowedLeadDays }) {
+            reminderPreferencesError = "Choose one or more supported reminder lead times (due, 1, 2, 3 or 7 days)."
+            reminderPreferencesNotice = ""
+            return
+        }
+        if (reminderPreferencesSaving) return
+        viewModelScope.launch {
+            reminderPreferencesSaving = true
+            reminderPreferencesError = ""
+            reminderPreferencesNotice = ""
+            try {
+                notificationPrefs = backend.saveNotificationPrefs(
+                    current.copy(
+                        timezone = cleanTimezone,
+                        remindersEnabled = remindersEnabled,
+                        reminderLeadDays = leadDays.distinct().sortedDescending()
+                    )
+                )
+                reminderPreferencesNotice = "Reminder preferences saved."
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                reminderPreferencesError = describe(error, "Unable to save reminder settings.")
+            } finally {
+                reminderPreferencesSaving = false
+            }
+        }
+    }
+
     /** Enables or disables FCM push. The caller has already obtained the notification permission. */
     fun setPushEnabled(enabled: Boolean) {
         val current = notificationPrefs ?: return
@@ -2352,10 +2398,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                 PushRegistrar.disable(appContext, backend)
             }
             notificationPrefs = backend.saveNotificationPrefs(
-                current.copy(
-                    pushEnabled = enabled,
-                    timezone = java.time.ZoneId.systemDefault().id
-                )
+                current.copy(pushEnabled = enabled)
             )
             workflowNotice = if (enabled) "Push reminders are on for this device." else "Push reminders are off."
         }
