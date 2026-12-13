@@ -203,6 +203,12 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         private set
     var notificationPrefs by mutableStateOf<NotificationPrefs?>(null)
         private set
+    var reminderPreferencesSaving by mutableStateOf(false)
+        private set
+    var reminderPreferencesError by mutableStateOf("")
+        private set
+    var reminderPreferencesNotice by mutableStateOf("")
+        private set
     var specialistAgents by mutableStateOf(emptyList<SpecialistAgentDescriptor>())
         private set
     var specialistAgentsLoading by mutableStateOf(false)
@@ -2340,18 +2346,31 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         val current = notificationPrefs ?: return
         val cleanTimezone = timezone.trim()
         if (cleanTimezone.isEmpty() || leadDays.isEmpty()) {
-            workflowError = "Choose a valid IANA timezone and at least one reminder lead time."
+            reminderPreferencesError = "Choose a valid IANA timezone and at least one reminder lead time."
+            reminderPreferencesNotice = ""
             return
         }
-        workflowCall("Unable to save reminder settings.") {
-            notificationPrefs = backend.saveNotificationPrefs(
-                current.copy(
-                    timezone = cleanTimezone,
-                    remindersEnabled = remindersEnabled,
-                    reminderLeadDays = leadDays.distinct().sortedDescending()
+        if (reminderPreferencesSaving) return
+        viewModelScope.launch {
+            reminderPreferencesSaving = true
+            reminderPreferencesError = ""
+            reminderPreferencesNotice = ""
+            try {
+                notificationPrefs = backend.saveNotificationPrefs(
+                    current.copy(
+                        timezone = cleanTimezone,
+                        remindersEnabled = remindersEnabled,
+                        reminderLeadDays = leadDays.distinct().sortedDescending()
+                    )
                 )
-            )
-            workflowNotice = "Reminder preferences saved."
+                reminderPreferencesNotice = "Reminder preferences saved."
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                reminderPreferencesError = describe(error, "Unable to save reminder settings.")
+            } finally {
+                reminderPreferencesSaving = false
+            }
         }
     }
 
