@@ -55,7 +55,12 @@ internal fun OverviewContent(
                         tint = Blue,
                         modifier = Modifier.size(25.dp)
                     )
-                    Text("New", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = Ink)
+                    Text(
+                        "New",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Ink
+                    )
                 }
             }
             Card(
@@ -74,12 +79,19 @@ internal fun OverviewContent(
                         tint = Blue,
                         modifier = Modifier.size(25.dp)
                     )
-                    Text("Prior", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = Ink)
+                    Text(
+                        "Prior",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Ink
+                    )
                 }
             }
         }
     }
-}@Composable
+}
+
+@Composable
 internal fun LivePanel(lines: List<LiveLine>, status: String) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(BlueTint).padding(12.dp),
