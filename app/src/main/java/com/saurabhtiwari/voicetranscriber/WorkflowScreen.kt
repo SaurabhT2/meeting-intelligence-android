@@ -54,10 +54,16 @@ internal fun ActionsTabContent(vm: MeetingViewModel) {
                 onClick = { selectedPanel = "ledger"; vm.refreshCommitments() },
                 label = { Text("Commitment Ledger") }
             )
+            FilterChip(
+                selected = selectedPanel == "delivery",
+                onClick = { selectedPanel = "delivery"; vm.refreshPromiseDelivery() },
+                label = { Text("Delivery") }
+            )
         }
         when (selectedPanel) {
             "workflow" -> WorkflowContent(vm)
             "ledger" -> CommitmentLedgerContent(vm)
+            "delivery" -> PromiseDeliveryContent(vm)
             else -> ActionsContent(
                 actions = vm.actionItems,
                 meetings = vm.history,
