@@ -92,6 +92,8 @@ internal fun TranscribeContent(
     cloudBusy: Boolean,
     cloudStatus: String,
     cloudJob: CloudJob?,
+    customVocabulary: String,
+    onCustomVocabularyChange: (String) -> Unit,
     onLocalTranscribe: (Boolean) -> Unit,
     onCloudTranscribe: (String, String) -> Unit,
     onCancelLocal: () -> Unit,
@@ -100,7 +102,6 @@ internal fun TranscribeContent(
 ) {
     var showCloudConsent by remember { mutableStateOf(false) }
     var selectedCloudModel by remember { mutableStateOf("medium") }
-    var customVocabulary by remember { mutableStateOf("") }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         WorkspaceCard {
@@ -295,7 +296,7 @@ internal fun TranscribeContent(
                 }
                 OutlinedTextField(
                     value = customVocabulary,
-                    onValueChange = { customVocabulary = it.take(2000) },
+                    onValueChange = { onCustomVocabularyChange(it.take(2000)) },
                     label = { Text("Custom vocabulary (optional)") },
                     placeholder = { Text("Names, acronyms, products, technical terms…") },
                     supportingText = { Text("Up to 2,000 characters. Passed as a transcription prompt to the GPU worker.") },
