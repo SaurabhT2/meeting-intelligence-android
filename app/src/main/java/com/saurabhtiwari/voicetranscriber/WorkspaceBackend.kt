@@ -307,6 +307,29 @@ class WorkspaceBackend(context: Context) : OfflineTranscriptSyncBackend {
     /** Runs an authenticated request; see [SessionManager.authed]. */
     private suspend fun <T> authed(block: suspend (accessToken: String) -> T): T = sessions.authed(block)
 
+    suspend fun loadCustomVocabulary(): String = authed { token ->
+        requestJson(
+            "GET",
+            WorkspaceConfig.SUPABASE_URL.trimEnd('/') + "/auth/v1/user",
+            headers = publicHeaders,
+            bearerToken = token
+        ).optJSONObject("user_metadata")?.optString("custom_vocabulary").orEmpty()
+    }
+
+    suspend fun saveCustomVocabulary(vocabulary: String) = authed { token ->
+        require(vocabulary.length <= 2000) { "Custom vocabulary must be 2,000 characters or fewer." }
+        requestJson(
+            "PUT",
+            WorkspaceConfig.SUPABASE_URL.trimEnd('/') + "/auth/v1/user",
+            headers = publicHeaders,
+            bearerToken = token,
+            body = JSONObject().put(
+                "data",
+                JSONObject().put("custom_vocabulary", vocabulary.trim())
+            )
+        )
+    }
+
     suspend fun loadFeatureFlags(): WorkspaceFeatureFlags = authed { token ->
         requestJson("GET", WorkspaceConfig.API_BASE_URL + "/api/v1/features", bearerToken = token).toWorkspaceFeatureFlags()
     }
