@@ -27,7 +27,7 @@ import androidx.compose.ui.unit.dp
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal data class WorkspaceCommitment(
+data class WorkspaceCommitment(
     val id: String,
     val meetingId: String,
     val text: String,
@@ -42,7 +42,7 @@ internal data class WorkspaceCommitment(
     val updatedAt: String
 )
 
-internal data class WorkspaceCommitmentEvent(
+data class WorkspaceCommitmentEvent(
     val id: String,
     val eventType: String,
     val evidence: String?,
