@@ -1567,6 +1567,9 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         runNotes(generate = true, tone = tone, outputLanguage = outputLanguage)
     }
 
+    private fun notesProfileValue(payload: JSONObject, key: String, fallback: String): String =
+        payload.optString(key).takeIf { it.isNotBlank() && it != "null" } ?: fallback
+
     private fun runNotes(generate: Boolean, tone: String, outputLanguage: String) {
         val meetingId = currentMeeting?.meetingId ?: return
         if (notesBusy) return
@@ -1602,7 +1605,10 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                     when (latest.optString("status")) {
                         "queued", "processing", "failed", "cancelled" -> latest
                         "succeeded" -> backend.getMeetingNotes(
-                            meetingId, selectedNotesTemplateId, tone, outputLanguage
+                            meetingId,
+                            notesProfileValue(latest, "template_id", selectedNotesTemplateId),
+                            notesProfileValue(latest, "tone", tone),
+                            notesProfileValue(latest, "output_language", outputLanguage)
                         )
                         else -> {
                             meetingNotesStatus = "Transcript ready. Waiting for automatic meeting intelligence processing…"
@@ -1620,8 +1626,18 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                     var jobStatus = response.optString("status")
                     if (jobStatus == "succeeded") {
                         notes = backend.getMeetingNotes(
-                            meetingId, selectedNotesTemplateId, tone, outputLanguage
+                            meetingId,
+                            notesProfileValue(response, "template_id", selectedNotesTemplateId),
+                            notesProfileValue(response, "tone", tone),
+                            notesProfileValue(response, "output_language", outputLanguage)
                         ).optJSONObject("notes")
+                    } else if (jobStatus == "failed" || jobStatus == "cancelled") {
+                        throw IOException(
+                            response.optString("error_code").ifBlank {
+                                if (jobStatus == "cancelled") "Meeting intelligence generation was cancelled."
+                                else "Meeting intelligence generation failed."
+                            }
+                        )
                     } else if (jobId == null) {
                         throw IOException(
                             if (jobStatus == "not_started") "No saved notes exist yet. Generate notes to start."
@@ -1640,7 +1656,10 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                             when (jobStatus) {
                                 "succeeded" -> {
                                     notes = backend.getMeetingNotes(
-                                        meetingId, selectedNotesTemplateId, tone, outputLanguage
+                                        meetingId,
+                                        notesProfileValue(response, "template_id", selectedNotesTemplateId),
+                                        notesProfileValue(response, "tone", tone),
+                                        notesProfileValue(response, "output_language", outputLanguage)
                                     ).optJSONObject("notes")
                                     break
                                 }
