@@ -302,6 +302,8 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         }
     }
 
+    suspend fun exportCalendarIcs(): String = backend.exportCalendarIcs()
+
     fun refreshIntegrations() {
         if (integrationsLoading) return
         viewModelScope.launch {
