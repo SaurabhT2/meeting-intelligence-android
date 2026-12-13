@@ -1586,13 +1586,25 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                         outputLanguage = outputLanguage
                     )
                 } else {
-                    val latest = backend.getMeetingNotesStatus(
+                    var latest = backend.getMeetingNotesStatus(
                         meetingId, selectedNotesTemplateId, tone, outputLanguage
                     )
-                    if (latest.optString("status") == "queued" || latest.optString("status") == "processing") {
-                        latest
-                    } else {
-                        backend.getMeetingNotes(meetingId, selectedNotesTemplateId, tone, outputLanguage)
+                    if (latest.optString("status") == "not_started") {
+                        meetingNotesStatus = "Waiting for automatic meeting intelligence…"
+                        for (attempt in 0 until AUTO_NOTES_QUEUE_WAIT_ATTEMPTS) {
+                            delay(2_500)
+                            latest = backend.getMeetingNotesStatus(
+                                meetingId, selectedNotesTemplateId, tone, outputLanguage
+                            )
+                            if (latest.optString("status") != "not_started") break
+                        }
+                    }
+                    when (latest.optString("status")) {
+                        "queued", "processing", "failed", "cancelled" -> latest
+                        "succeeded" -> backend.getMeetingNotes(
+                            meetingId, selectedNotesTemplateId, tone, outputLanguage
+                        )
+                        else -> latest
                     }
                 }
 
@@ -1992,6 +2004,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         private const val MAX_CLOUD_WAIT_MS = 45L * 60L * 1000L
         private const val MAX_POLL_FAILURES = 5
         private const val NOTES_POLL_ATTEMPTS = 180
+        private const val AUTO_NOTES_QUEUE_WAIT_ATTEMPTS = 12
         private const val SEARCH_DEBOUNCE_MS = 350L
 
         fun factory(ownerId: String) = viewModelFactory {
