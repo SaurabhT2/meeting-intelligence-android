@@ -337,7 +337,12 @@ private fun ApprovalCard(
                 Text("${action.evidenceCount} evidence references", style = MaterialTheme.typography.labelSmall)
             }
             approval.expiresAt?.let { Text("Expires $it", style = MaterialTheme.typography.bodySmall) }
-            if (canDecide) {
+            if (approval.action == null) {
+                Text(
+                    "Action details are unavailable. Approval is disabled.",
+                    color = MaterialTheme.colorScheme.error
+                )
+            } else if (canDecide) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = onApprove, enabled = !busy) { Text("Approve") }
                     OutlinedButton(onClick = onReject, enabled = !busy) { Text("Reject") }

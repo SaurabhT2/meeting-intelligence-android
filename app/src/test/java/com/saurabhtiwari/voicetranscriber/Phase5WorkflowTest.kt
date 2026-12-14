@@ -104,12 +104,50 @@ class Phase5WorkflowTest {
     fun approvalDecisionsAreBlockedAfterExpiryOrDecision() {
         val now = "2026-12-01T00:00:00Z"
         fun approval(status: String, expires: String?) =
-            WorkflowApprovalRow("p", status, "2026-11-29T00:00:00Z", expires, null)
+            WorkflowApprovalRow(
+                "p", status, "2026-11-29T00:00:00Z", expires,
+                WorkflowActionRow("a", "create_task", "internal", "pending_approval", true, null, null, "Prepare task", "2026-11-29T00:00:00Z")
+            )
         assertTrue(Phase5Rules.canDecide(approval("pending", null), now))
         assertTrue(Phase5Rules.canDecide(approval("pending", "2026-12-06T12:00:00Z"), now))
         assertFalse(Phase5Rules.canDecide(approval("pending", "2026-11-30T12:00:00Z"), now))
         assertFalse(Phase5Rules.canDecide(approval("approved", null), now))
         assertFalse(Phase5Rules.canDecide(approval("expired", null), now))
+        // A missing joined action is not safe to present for user approval.
+        assertFalse(Phase5Rules.canDecide(approval("pending", null).copy(action = null), now))
+    }
+
+    @Test
+    fun approvalExpiryComparesActualInstantsAcrossOffsetsAndFailsClosed() {
+        fun approval(expires: String) =
+            WorkflowApprovalRow(
+                "p", "pending", "2026-11-29T00:00:00Z", expires,
+                WorkflowActionRow("a", "create_task", "internal", "pending_approval", true, null, null, "Prepare task", "2026-11-29T00:00:00Z")
+            )
+
+        // 05:00 at UTC+05:30 is 23:30Z on the previous day: already expired.
+        assertFalse(
+            Phase5Rules.canDecide(
+                approval("2026-12-01T05:00:00+05:30"),
+                "2026-12-01T00:00:00Z"
+            )
+        )
+        // 00:30Z is still in the future relative to 00:00Z, despite the local offset.
+        assertTrue(
+            Phase5Rules.canDecide(
+                approval("2026-12-01T00:30:00Z"),
+                "2026-12-01T01:00:00+01:00"
+            )
+        )
+        // Expiry is exclusive: an approval cannot be decided at the exact expiry instant.
+        assertFalse(
+            Phase5Rules.canDecide(
+                approval("2026-12-01T00:00:00Z"),
+                "2026-12-01T01:00:00+01:00"
+            )
+        )
+        assertFalse(Phase5Rules.canDecide(approval("not-a-timestamp"), "2026-12-01T00:00:00Z"))
+        assertFalse(Phase5Rules.canDecide(approval("2026-12-02T00:00:00Z"), "invalid-now"))
     }
 
     @Test
