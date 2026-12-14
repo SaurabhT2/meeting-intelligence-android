@@ -78,7 +78,7 @@ internal fun ActionsTabContent(vm: MeetingViewModel) {
                     snapshot.pendingApprovals.forEach { approval ->
                         ApprovalCard(
                             approval = approval,
-                            busy = vm.workflowMutationBusy,
+                            busy = vm.myActionsMutationBusy,
                             onApprove = { vm.decideApproval(approval, true, null) },
                             onReject = { rejecting = approval }
                         )
@@ -99,7 +99,7 @@ internal fun ActionsTabContent(vm: MeetingViewModel) {
                     highlights.forEach { action ->
                         ActionCard(
                             action = action,
-                            mutationBusy = vm.workflowMutationBusy,
+                            mutationBusy = vm.myActionsMutationBusy,
                             onHistory = { vm.openWorkflowHistory(action) },
                             onRollback = { rollingBack = action }
                         )
@@ -130,7 +130,7 @@ internal fun ActionsTabContent(vm: MeetingViewModel) {
                 actions = vm.actionItems,
                 meetings = vm.history,
                 loading = vm.actionsLoading,
-                mutationBusy = vm.actionsMutationBusy,
+                mutationBusy = vm.myActionsMutationBusy,
                 error = vm.actionsError,
                 onRefresh = { vm.refreshActions(); vm.refreshWorkflow() },
                 onCreate = vm::createActionItem,
@@ -146,7 +146,7 @@ internal fun ActionsTabContent(vm: MeetingViewModel) {
             hint = "Reason (optional)",
             confirmLabel = "Reject",
             minLength = 0,
-            busy = vm.workflowMutationBusy,
+            busy = vm.myActionsMutationBusy,
             onDismiss = { rejecting = null },
             onConfirm = { reason ->
                 vm.decideApproval(approval, false, reason)
@@ -160,7 +160,7 @@ internal fun ActionsTabContent(vm: MeetingViewModel) {
             hint = "Why should this be undone? (required)",
             confirmLabel = "Propose",
             minLength = Phase5Rules.MIN_REASON_LENGTH,
-            busy = vm.workflowMutationBusy,
+            busy = vm.myActionsMutationBusy,
             onDismiss = { rollingBack = null },
             onConfirm = { reason ->
                 vm.proposeRollback(action, reason)
@@ -219,7 +219,7 @@ private fun WorkflowContent(vm: MeetingViewModel) {
                 items(data.pendingApprovals, key = { it.id }) { approval ->
                     ApprovalCard(
                         approval = approval,
-                        busy = vm.workflowMutationBusy,
+                        busy = vm.myActionsMutationBusy,
                         onApprove = { vm.decideApproval(approval, true, null) },
                         onReject = { rejecting = approval }
                     )
@@ -233,7 +233,7 @@ private fun WorkflowContent(vm: MeetingViewModel) {
             items(data.workflowActions, key = { it.id }) { action ->
                 ActionCard(
                     action = action,
-                    mutationBusy = vm.workflowMutationBusy,
+                    mutationBusy = vm.myActionsMutationBusy,
                     onHistory = { vm.openWorkflowHistory(action) },
                     onRollback = { rollingBack = action }
                 )
