@@ -233,7 +233,7 @@ internal fun MeetingWorkspaceScreen(
                         "workflow" -> vm.refreshWorkflow()
                         "ledger" -> vm.refreshCommitments()
                         "delivery" -> Unit
-                        else -> vm.refreshActions()
+                        else -> { vm.refreshActions(); vm.refreshWorkflow() }
                     }
                     WorkspaceTab.MEMORY -> vm.refreshMemory()
                     WorkspaceTab.ASK -> vm.refreshHistory()
