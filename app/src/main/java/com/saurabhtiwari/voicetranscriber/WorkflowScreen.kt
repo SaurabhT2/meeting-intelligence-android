@@ -37,7 +37,9 @@ import java.time.Instant
 @Composable
 internal fun ActionsTabContent(vm: MeetingViewModel) {
     val selectedPanel = vm.actionsPanel
-    val pending = vm.workflowSnapshot?.pendingApprovals?.size ?: 0
+    val snapshot = vm.workflowSnapshot
+    val pending = snapshot?.pendingApprovals?.size ?: 0
+    var rejecting by remember { mutableStateOf<WorkflowApprovalRow?>(null) }
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -60,6 +62,26 @@ internal fun ActionsTabContent(vm: MeetingViewModel) {
                 label = { Text("Delivery") }
             )
         }
+        if (selectedPanel == "tasks") {
+            snapshot?.let { SummaryCard(it.summary) }
+            if (snapshot?.pendingApprovals?.isNotEmpty() == true) {
+                Text("Needs your approval", style = MaterialTheme.typography.titleSmall)
+                snapshot.pendingApprovals.forEach { approval ->
+                    ApprovalCard(
+                        approval = approval,
+                        onApprove = { vm.decideApproval(approval, true, null) },
+                        onReject = { rejecting = approval }
+                    )
+                }
+            }
+            snapshot?.workflowActions?.count { it.status == "approved" }?.takeIf { it > 0 }?.let { count ->
+                Text(
+                    "$count approved workflow action(s) are waiting for the workflow worker.",
+                    color = MaterialTheme.colorScheme.secondary,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
         when (selectedPanel) {
             "workflow" -> WorkflowContent(vm)
             "ledger" -> CommitmentLedgerContent(vm)
@@ -69,12 +91,26 @@ internal fun ActionsTabContent(vm: MeetingViewModel) {
                 meetings = vm.history,
                 loading = vm.actionsLoading,
                 error = vm.actionsError,
-                onRefresh = vm::refreshActions,
+                onRefresh = { vm.refreshActions(); vm.refreshWorkflow() },
                 onCreate = vm::createActionItem,
                 onStatusChange = vm::updateActionStatus,
-                onDelete = vm::deleteActionItem
+                onDelete = vm::deleteActionItem,
+                modifier = Modifier.weight(1f)
             )
         }
+    }
+    rejecting?.let { approval ->
+        ReasonDialog(
+            title = "Reject this action?",
+            hint = "Reason (optional)",
+            confirmLabel = "Reject",
+            minLength = 0,
+            onDismiss = { rejecting = null },
+            onConfirm = { reason ->
+                vm.decideApproval(approval, false, reason)
+                rejecting = null
+            }
+        )
     }
 }
 
