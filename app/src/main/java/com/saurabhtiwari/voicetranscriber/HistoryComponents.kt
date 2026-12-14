@@ -301,8 +301,8 @@ internal fun NotesOverviewContent(notes: JSONObject, onSeek: ((Double) -> Unit)?
         Text("Meeting summary", fontWeight = FontWeight.SemiBold)
         Text(summary, style = MaterialTheme.typography.bodySmall, color = Muted)
     }
-    NotesGroup("Key discussion points", notes.optJSONArray("key_points"), onSeek, limit = 6)
-    NotesGroup("Decisions", notes.optJSONArray("decisions"), onSeek, limit = 6)
+    NotesGroup("Key discussion points", notes.optJSONArray("key_points"), onSeek, limit = Int.MAX_VALUE)
+    NotesGroup("Decisions", notes.optJSONArray("decisions"), onSeek, limit = Int.MAX_VALUE)
     val participants = notes.optJSONArray("participants")
     if (participants != null && participants.length() > 0) {
         Text("Participants", fontWeight = FontWeight.SemiBold)
@@ -314,8 +314,8 @@ internal fun NotesOverviewContent(notes: JSONObject, onSeek: ((Double) -> Unit)?
 
 @Composable
 internal fun NotesActionsContent(notes: JSONObject, onSeek: ((Double) -> Unit)?) {
-    NotesGroup("Confirmed commitments", notes.optJSONArray("action_items"), onSeek, limit = 12)
-    NotesGroup("Suggested follow-ups — review before assigning", notes.optJSONArray("suggested_actions"), onSeek, limit = 12)
+    NotesGroup("Confirmed commitments", notes.optJSONArray("action_items"), onSeek, limit = Int.MAX_VALUE)
+    NotesGroup("Suggested follow-ups — review before assigning", notes.optJSONArray("suggested_actions"), onSeek, limit = Int.MAX_VALUE)
 }
 
 @Composable
@@ -341,14 +341,14 @@ internal fun NotesContent(notes: JSONObject, onSeek: ((Double) -> Unit)?) {
         "Recommendations" to notes.optJSONArray("recommendations"),
         "Suggested follow-ups" to notes.optJSONArray("suggested_actions")
     )
-    groups.forEach { (title, values) -> NotesGroup(title, values, onSeek, limit = 8) }
+    groups.forEach { (title, values) -> NotesGroup(title, values, onSeek, limit = Int.MAX_VALUE) }
 
     val templateSections = notes.optJSONArray("sections")
     if (templateSections != null) {
         for (index in 0 until templateSections.length()) {
             val section = templateSections.optJSONObject(index) ?: continue
             val heading = section.optString("heading").ifBlank { section.optString("key") }
-            NotesGroup(heading, section.optJSONArray("items"), onSeek, limit = 8)
+            NotesGroup(heading, section.optJSONArray("items"), onSeek, limit = Int.MAX_VALUE)
         }
     }
     val participants = notes.optJSONArray("participants")
