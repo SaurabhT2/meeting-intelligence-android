@@ -2,6 +2,7 @@ package com.saurabhtiwari.voicetranscriber
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -9,22 +10,27 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 
 private data class WorkspaceDestination(
     val label: String,
@@ -35,9 +41,43 @@ private data class WorkspaceDestination(
 /** Persistent command centre: navigation stays attached to the ask affordance on every screen. */
 @Composable
 internal fun WorkspaceCommandBar(
+    backend: WorkspaceBackend,
     onNavigate: (WorkspaceTab, String?) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
+    var question by remember { mutableStateOf("") }
+    var answer by remember { mutableStateOf("") }
+    var answerDetail by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var showAnswer by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    fun submitQuestion() {
+        val cleanQuestion = question.trim()
+        if (cleanQuestion.length < 3 || busy) return
+        scope.launch {
+            busy = true
+            error = ""
+            answer = ""
+            answerDetail = ""
+            try {
+                val result = backend.askMeetings(cleanQuestion)
+                answer = result.optString("answer").ifBlank { "The assistant returned an empty answer." }
+                val citations = result.optJSONArray("citations")?.length() ?: 0
+                val confidence = result.optString("confidence").takeIf { it.isNotBlank() && it != "null" }
+                answerDetail = buildList {
+                    if (citations > 0) add("$citations meeting citations")
+                    if (confidence != null) add("$confidence confidence")
+                }.joinToString(" · ")
+                showAnswer = true
+            } catch (failure: Exception) {
+                error = failure.message ?: "Unable to ask your workspace."
+            } finally {
+                busy = false
+            }
+        }
+    }
     val destinations = listOf(
         WorkspaceDestination("Home", WorkspaceTab.OVERVIEW),
         WorkspaceDestination("New meeting", WorkspaceTab.TRANSCRIBE),
@@ -55,9 +95,33 @@ internal fun WorkspaceCommandBar(
         WorkspaceDestination("Privacy", WorkspaceTab.PRIVACY)
     )
 
+    if (showAnswer) {
+        AlertDialog(
+            onDismissRequest = { showAnswer = false },
+            title = { Text("Workspace answer") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(answer)
+                    if (answerDetail.isNotBlank()) Text(answerDetail, color = Muted)
+                }
+            },
+            confirmButton = { TextButton(onClick = { showAnswer = false }) { Text("Close") } },
+            dismissButton = {
+                TextButton(onClick = {
+                    showAnswer = false
+                    onNavigate(WorkspaceTab.ASK, null)
+                }) { Text("Open Ask") }
+            }
+        )
+    }
+
     Surface(color = Color.White, shadowElevation = 8.dp) {
-        Row(
+        Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -78,17 +142,24 @@ internal fun WorkspaceCommandBar(
                 }
             }
             OutlinedTextField(
-                value = "",
-                onValueChange = {},
-                readOnly = true,
+                value = question,
+                onValueChange = { question = it.take(1000); error = "" },
                 singleLine = true,
-                modifier = Modifier.weight(1f).clickable {
-                    onNavigate(WorkspaceTab.ASK, null)
-                },
+                modifier = Modifier.weight(1f),
                 placeholder = { Text("Ask your workspace…") },
                 leadingIcon = { Icon(Icons.Default.AutoAwesome, contentDescription = null) },
-                trailingIcon = { Icon(Icons.Default.ArrowForward, contentDescription = "Open assistant") }
+                trailingIcon = {
+                    IconButton(
+                        onClick = ::submitQuestion,
+                        enabled = question.trim().length >= 3 && !busy
+                    ) {
+                        if (busy) CircularProgressIndicator(modifier = Modifier.padding(2.dp), strokeWidth = 2.dp)
+                        else Icon(Icons.Default.ArrowForward, contentDescription = "Ask")
+                    }
+                }
             )
+        }
+            if (error.isNotBlank()) Text(error, color = androidx.compose.material3.MaterialTheme.colorScheme.error)
         }
     }
 }
