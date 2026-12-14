@@ -157,14 +157,15 @@ internal fun MeetingAnnotations(
     onAddHumanNote: (String) -> Unit,
     onPlayFrom: (Double) -> Unit,
     showBookmarks: Boolean = true,
-    showNotes: Boolean = true
+    showNotes: Boolean = true,
+    canAddBookmark: Boolean = true
 ) {
     var showNoteDialog by remember { mutableStateOf(false) }
     var noteText by remember { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (showBookmarks || showNotes) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (showBookmarks) TextButton(onClick = onAddBookmark) { Text("Bookmark this moment") }
+                if (showBookmarks) TextButton(onClick = onAddBookmark, enabled = canAddBookmark) { Text("Bookmark this moment") }
                 if (showNotes) TextButton(onClick = { showNoteDialog = true }) { Text("Add note") }
             }
         }
