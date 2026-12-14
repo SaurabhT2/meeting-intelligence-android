@@ -350,7 +350,13 @@ fun ExecutiveMemoryWorkspace(backend: WorkspaceBackend) {
                 OutlinedTextField(value = priorityTitle, onValueChange = { priorityTitle = it.take(240) }, modifier = Modifier.fillMaxWidth(), label = { Text("Priority or outcome") })
                 OutlinedTextField(value = priorityDescription, onValueChange = { priorityDescription = it.take(4000) }, modifier = Modifier.fillMaxWidth(), label = { Text("Description") })
                 OutlinedTextField(value = priorityTargetDate, onValueChange = { priorityTargetDate = it.take(10) }, modifier = Modifier.fillMaxWidth(), label = { Text("Target date (YYYY-MM-DD)") })
-                OutlinedTextField(value = priorityEntityId, onValueChange = { priorityEntityId = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Linked entity ID (optional)") })
+                Text("Link to an entity (optional)")
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FilterChip(selected = priorityEntityId.isBlank(), onClick = { priorityEntityId = "" }, label = { Text("None") })
+                    activeEntities.forEach { entity ->
+                        FilterChip(selected = priorityEntityId == entity.memoryText("id"), onClick = { priorityEntityId = entity.memoryText("id") }, label = { Text(entity.memoryText("canonical_name")) })
+                    }
+                }
                 Button(onClick = {
                     scope.launch {
                         mutate("/api/v1/memory/priorities", "POST", JSONObject().put("title", priorityTitle.trim()).put("description", nullableMemoryValue(priorityDescription)).put("target_date", nullableMemoryValue(priorityTargetDate)).put("entity_id", nullableMemoryValue(priorityEntityId)), "Strategic priority created.")
@@ -497,10 +503,23 @@ fun ExecutiveMemoryWorkspace(backend: WorkspaceBackend) {
                     memoryRows(prepResult.optJSONArray("open_commitments") ?: JSONArray()).forEach { Text("Commitment · ${it.memoryText("text")}") }
                     memoryRows(prepResult.optJSONArray("observations") ?: JSONArray()).forEach { Text("Memory · ${it.memoryText("content")}") }
                 }
-                Text("Connect entities (use their IDs). Relationships are explicit and never inferred automatically.")
-                OutlinedTextField(value = relationshipSource, onValueChange = { relationshipSource = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Source entity ID") })
+                Text("Connect entities. Relationships are explicit and never inferred automatically.")
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FilterChip(selected = relationshipSelectionSide == "source", onClick = { relationshipSelectionSide = "source" }, label = { Text("Choose source") })
+                    FilterChip(selected = relationshipSelectionSide == "target", onClick = { relationshipSelectionSide = "target" }, label = { Text("Choose target") })
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    activeEntities.forEach { entity ->
+                        val entityId = entity.memoryText("id")
+                        FilterChip(
+                            selected = if (relationshipSelectionSide == "source") relationshipSource == entityId else relationshipTarget == entityId,
+                            onClick = { if (relationshipSelectionSide == "source") relationshipSource = entityId else relationshipTarget = entityId },
+                            label = { Text(entity.memoryText("canonical_name")) }
+                        )
+                    }
+                }
+                Text("From: ${activeEntities.find { it.memoryText("id") == relationshipSource }?.memoryText("canonical_name") ?: "Not selected"} → To: ${activeEntities.find { it.memoryText("id") == relationshipTarget }?.memoryText("canonical_name") ?: "Not selected"}")
                 OutlinedTextField(value = relationshipType, onValueChange = { relationshipType = it.take(100) }, modifier = Modifier.fillMaxWidth(), label = { Text("Relationship type") })
-                OutlinedTextField(value = relationshipTarget, onValueChange = { relationshipTarget = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Target entity ID") })
                 Button(onClick = {
                     scope.launch { mutate("/api/v1/memory/relationships", "POST", JSONObject().put("source_entity_id", relationshipSource.trim()).put("target_entity_id", relationshipTarget.trim()).put("relationship_type", relationshipType.trim()).put("provenance", "user"), "Relationship added.") }
                 }, enabled = relationshipSource.isNotBlank() && relationshipTarget.isNotBlank() && relationshipSource != relationshipTarget && busy.isBlank()) { Text("Add relationship") }
