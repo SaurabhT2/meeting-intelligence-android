@@ -9,7 +9,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
@@ -40,6 +43,7 @@ internal fun ActionsTabContent(vm: MeetingViewModel) {
     val snapshot = vm.workflowSnapshot
     val pending = snapshot?.pendingApprovals?.size ?: 0
     var rejecting by remember { mutableStateOf<WorkflowApprovalRow?>(null) }
+    var rollingBack by remember { mutableStateOf<WorkflowActionRow?>(null) }
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -64,22 +68,56 @@ internal fun ActionsTabContent(vm: MeetingViewModel) {
         }
         if (selectedPanel == "tasks") {
             snapshot?.let { SummaryCard(it.summary) }
-            if (snapshot?.pendingApprovals?.isNotEmpty() == true) {
-                Text("Needs your approval", style = MaterialTheme.typography.titleSmall)
-                snapshot.pendingApprovals.forEach { approval ->
-                    ApprovalCard(
-                        approval = approval,
-                        onApprove = { vm.decideApproval(approval, true, null) },
-                        onReject = { rejecting = approval }
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 340.dp)
+                    .verticalScroll(rememberScrollState()).padding(horizontal = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (snapshot?.pendingApprovals?.isNotEmpty() == true) {
+                    Text("Needs your approval", style = MaterialTheme.typography.titleSmall)
+                    snapshot.pendingApprovals.forEach { approval ->
+                        ApprovalCard(
+                            approval = approval,
+                            onApprove = { vm.decideApproval(approval, true, null) },
+                            onReject = { rejecting = approval }
+                        )
+                    }
+                }
+                snapshot?.workflowActions?.count { it.status == "approved" }?.takeIf { it > 0 }?.let { count ->
+                    Text(
+                        "$count approved workflow action(s) are waiting for the workflow worker.",
+                        color = MaterialTheme.colorScheme.secondary,
+                        style = MaterialTheme.typography.bodySmall
                     )
                 }
-            }
-            snapshot?.workflowActions?.count { it.status == "approved" }?.takeIf { it > 0 }?.let { count ->
-                Text(
-                    "$count approved workflow action(s) are waiting for the workflow worker.",
-                    color = MaterialTheme.colorScheme.secondary,
-                    style = MaterialTheme.typography.bodySmall
-                )
+                val highlights = snapshot?.workflowActions.orEmpty().filter {
+                    (it.status == "succeeded" && it.resultDraft != null) || it.status == "rolled_back"
+                }
+                if (highlights.isNotEmpty()) {
+                    Text("Workflow updates", style = MaterialTheme.typography.titleSmall)
+                    highlights.forEach { action ->
+                        ActionCard(
+                            action = action,
+                            onHistory = { vm.openWorkflowHistory(action) },
+                            onRollback = { rollingBack = action }
+                        )
+                    }
+                }
+                if (vm.notifications.isNotEmpty()) {
+                    Text("Reminders", style = MaterialTheme.typography.titleSmall)
+                    vm.notifications.forEach { notification ->
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(notification.title, style = MaterialTheme.typography.titleSmall)
+                                if (notification.body.isNotBlank()) Text(notification.body)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TextButton(onClick = { vm.markNotificationRead(notification) }) { Text("Mark read") }
+                                    TextButton(onClick = { vm.dismissNotification(notification) }) { Text("Dismiss") }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
         when (selectedPanel) {
@@ -109,6 +147,29 @@ internal fun ActionsTabContent(vm: MeetingViewModel) {
             onConfirm = { reason ->
                 vm.decideApproval(approval, false, reason)
                 rejecting = null
+            }
+        )
+    }
+    rollingBack?.let { action ->
+        ReasonDialog(
+            title = "Propose rollback?",
+            hint = "Why should this be undone? (required)",
+            confirmLabel = "Propose",
+            minLength = Phase5Rules.MIN_REASON_LENGTH,
+            onDismiss = { rollingBack = null },
+            onConfirm = { reason ->
+                vm.proposeRollback(action, reason)
+                rollingBack = null
+            }
+        )
+    }
+    vm.workflowHistory?.let { history ->
+        HistoryDialog(
+            history = history,
+            onClose = vm::closeWorkflowHistory,
+            onRollback = {
+                vm.closeWorkflowHistory()
+                rollingBack = history.action
             }
         )
     }
