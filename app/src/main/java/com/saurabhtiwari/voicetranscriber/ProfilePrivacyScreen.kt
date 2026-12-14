@@ -139,9 +139,10 @@ internal fun PrivacyCentreContent(vm: MeetingViewModel) {
             "Approval and audit trail: workflow actions require approval; execution attempts and rollback events are retained in audit history."
         ))
         PrivacySection("Controls not yet available", listOf(
-            "Retention policy is not user-configurable. Independent audio, transcript and embedding retention controls still need an owner-approved policy and acceptance.",
+            "Retention policy is not user-configurable. Some retention jobs and a 365-day Executive Memory policy exist, but independent audio, transcript and embedding retention controls still need an owner-approved policy and acceptance.",
             "Participant consent kit is incomplete. Use the approved participant-consent process for recordings; the in-product consent kit and legal review are not complete.",
-            "Account-wide export and deletion are unavailable. Meeting-level deletion exists, but account-wide export-all and delete-all workflows are not implemented."
+            "Account-wide export and deletion are unavailable. Meeting-level deletion exists, but account-wide export-all and delete-all workflows are not implemented.",
+            "External provider execution remains constrained. Calendar, email, task and CRM provider OAuth and end-to-end execution are not complete. Do not infer that an integration is active from its presence in the interface."
         ))
     }
 }
