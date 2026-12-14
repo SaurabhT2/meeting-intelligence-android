@@ -1,51 +1,95 @@
 package com.saurabhtiwari.voicetranscriber
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.weight
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.Psychology
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 
+private data class WorkspaceDestination(
+    val label: String,
+    val tab: WorkspaceTab,
+    val actionPanel: String? = null
+)
+
+/** Persistent command centre: navigation stays attached to the ask affordance on every screen. */
 @Composable
-internal fun WorkspaceNavigationBar(
-    selectedTab: WorkspaceTab,
-    onTabSelected: (WorkspaceTab) -> Unit
+internal fun WorkspaceCommandBar(
+    onNavigate: (WorkspaceTab, String?) -> Unit
 ) {
-    NavigationBar(containerColor = androidx.compose.ui.graphics.Color.White) {
-        NavigationBarItem(
-            selected = selectedTab == WorkspaceTab.OVERVIEW,
-            onClick = { onTabSelected(WorkspaceTab.OVERVIEW) },
-            icon = { androidx.compose.material3.Icon(Icons.Default.GraphicEq, null) },
-            label = { Text("Home") }
-        )
-        NavigationBarItem(
-            selected = selectedTab == WorkspaceTab.HISTORY,
-            onClick = { onTabSelected(WorkspaceTab.HISTORY) },
-            icon = { androidx.compose.material3.Icon(Icons.Default.LibraryMusic, null) },
-            label = { Text("Meetings") }
-        )
-        NavigationBarItem(
-            selected = selectedTab == WorkspaceTab.ACTIONS,
-            onClick = { onTabSelected(WorkspaceTab.ACTIONS) },
-            icon = { androidx.compose.material3.Icon(Icons.Default.CheckCircle, null) },
-            label = { Text("Actions") }
-        )
-        NavigationBarItem(
-            selected = selectedTab == WorkspaceTab.ASK,
-            onClick = { onTabSelected(WorkspaceTab.ASK) },
-            icon = { androidx.compose.material3.Icon(Icons.Default.AutoAwesome, null) },
-            label = { Text("Ask") }
-        )
-        NavigationBarItem(
-            selected = selectedTab == WorkspaceTab.AGENTS,
-            onClick = { onTabSelected(WorkspaceTab.AGENTS) },
-            icon = { androidx.compose.material3.Icon(Icons.Default.Psychology, null) },
-            label = { Text("Agents") }
-        )
+    var expanded by remember { mutableStateOf(false) }
+    val destinations = listOf(
+        WorkspaceDestination("Home", WorkspaceTab.OVERVIEW),
+        WorkspaceDestination("New meeting", WorkspaceTab.TRANSCRIBE),
+        WorkspaceDestination("Prior meetings", WorkspaceTab.HISTORY),
+        WorkspaceDestination("Actions", WorkspaceTab.ACTIONS, "tasks"),
+        WorkspaceDestination("Workflow approvals", WorkspaceTab.ACTIONS, "workflow"),
+        WorkspaceDestination("Commitments", WorkspaceTab.ACTIONS, "ledger"),
+        WorkspaceDestination("Delivery", WorkspaceTab.ACTIONS, "delivery"),
+        WorkspaceDestination("Insights", WorkspaceTab.MEMORY),
+        WorkspaceDestination("Locations", WorkspaceTab.LOCATION),
+        WorkspaceDestination("Ask your workspace", WorkspaceTab.ASK),
+        WorkspaceDestination("Specialist agents", WorkspaceTab.AGENTS),
+        WorkspaceDestination("Integrations", WorkspaceTab.INTEGRATIONS),
+        WorkspaceDestination("Profile", WorkspaceTab.PROFILE),
+        WorkspaceDestination("Privacy", WorkspaceTab.PRIVACY)
+    )
+
+    Surface(color = Color.White, shadowElevation = 8.dp) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            androidx.compose.foundation.layout.Box {
+                IconButton(onClick = { expanded = true }) {
+                    Icon(Icons.Default.Menu, contentDescription = "Open workspace navigation", tint = Ink)
+                }
+                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    destinations.forEach { destination ->
+                        DropdownMenuItem(
+                            text = { Text(destination.label) },
+                            onClick = {
+                                expanded = false
+                                onNavigate(destination.tab, destination.actionPanel)
+                            }
+                        )
+                    }
+                }
+            }
+            OutlinedTextField(
+                value = "",
+                onValueChange = {},
+                readOnly = true,
+                singleLine = true,
+                modifier = Modifier.weight(1f).clickable {
+                    onNavigate(WorkspaceTab.ASK, null)
+                },
+                placeholder = { Text("Ask your workspace…") },
+                leadingIcon = { Icon(Icons.Default.AutoAwesome, contentDescription = null) },
+                trailingIcon = { Icon(Icons.Default.ArrowForward, contentDescription = "Open assistant") }
+            )
+        }
     }
 }
