@@ -256,7 +256,8 @@ internal object Phase5Rules {
 
     /** Approve/reject is offered only while the approval is still pending and unexpired. */
     fun canDecide(approval: WorkflowApprovalRow, nowIso: String): Boolean {
-        if (approval.status != "pending") return false
+        // Never ask a user to approve an orphaned approval without the action details.
+        if (approval.status != "pending" || approval.action == null) return false
         val expires = approval.expiresAt ?: return true
         // Compare instants, not timestamp strings: offsets and fractional seconds can change
         // lexical ordering even when they represent the same (or an earlier) instant.
