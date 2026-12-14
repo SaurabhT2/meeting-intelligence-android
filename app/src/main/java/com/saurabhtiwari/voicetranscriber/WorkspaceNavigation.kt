@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ArrowForward
@@ -28,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
@@ -145,7 +148,9 @@ internal fun WorkspaceCommandBar(
                 onValueChange = { question = it.take(1000); error = "" },
                 singleLine = true,
                 modifier = Modifier.weight(1f),
-                placeholder = { Text("Ask your workspace…") },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { submitQuestion() }),
+                placeholder = { Text("Ask anything about your meetings…") },
                 leadingIcon = { Icon(Icons.Default.AutoAwesome, contentDescription = null) },
                 trailingIcon = {
                     IconButton(
