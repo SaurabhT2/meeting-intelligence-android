@@ -138,6 +138,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
     val playerState: StateFlow<PlayerState> = player.state
 
     var tab by mutableStateOf(WorkspaceTab.OVERVIEW)
+    var actionsPanel by mutableStateOf("tasks")
 
     /** Stream the recording to the worker for live text (beta). Chosen before recording starts. */
     var liveTranscript by mutableStateOf(false)
