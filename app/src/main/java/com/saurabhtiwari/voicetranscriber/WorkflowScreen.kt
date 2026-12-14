@@ -163,15 +163,17 @@ internal fun ActionsTabContent(vm: MeetingViewModel) {
             }
         )
     }
-    vm.workflowHistory?.let { history ->
-        HistoryDialog(
-            history = history,
-            onClose = vm::closeWorkflowHistory,
-            onRollback = {
-                vm.closeWorkflowHistory()
-                rollingBack = history.action
-            }
-        )
+    if (selectedPanel == "tasks") {
+        vm.workflowHistory?.let { history ->
+            HistoryDialog(
+                history = history,
+                onClose = vm::closeWorkflowHistory,
+                onRollback = {
+                    vm.closeWorkflowHistory()
+                    rollingBack = history.action
+                }
+            )
+        }
     }
 }
 
