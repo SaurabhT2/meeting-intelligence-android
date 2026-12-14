@@ -108,6 +108,19 @@ internal fun CommitmentLedgerContent(vm: MeetingViewModel) {
             }
         }
         if (vm.commitmentsError.isNotBlank()) Text(vm.commitmentsError, color = MaterialTheme.colorScheme.error)
+        // Match the Web ledger's four headline counts without changing API-owned state.
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    LedgerMetric("Total current", vm.commitments.size.toString())
+                    LedgerMetric("Awaiting review", vm.commitments.count { it.reviewState == "suggested" }.toString())
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    LedgerMetric("Confirmed and open", vm.commitments.count { it.reviewState == "confirmed" && it.status == "open" }.toString())
+                    LedgerMetric("Closed", vm.commitments.count { it.status == "done" }.toString())
+                }
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("all" to "All", "suggested" to "Review", "confirmed" to "Open", "closed" to "Closed").forEach { (key, label) ->
                 FilterChip(selected = filter == key, onClick = { filter = key }, label = { Text(label) })
@@ -131,9 +144,19 @@ internal fun CommitmentLedgerContent(vm: MeetingViewModel) {
                 if (selectedMeeting.isNotBlank()) {
                     if (vm.carrySuggestions.isEmpty()) Text("No eligible commitments found.", style = MaterialTheme.typography.bodySmall)
                     vm.carrySuggestions.forEach { item ->
-                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                            Text(item.text, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                            TextButton(onClick = { vm.carryCommitment(item.id, selectedMeeting) }) { Text("Carry forward") }
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(item.text, style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                listOfNotNull(
+                                    item.assignee?.let { "Owner: $it" } ?: "Owner not assigned",
+                                    item.dueDate?.let { "Due $it" } ?: "No due date"
+                                ).joinToString(" · "),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text("From meeting ${item.meetingId.take(8)}", style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            TextButton(onClick = { vm.carryCommitment(item.id, selectedMeeting) }) { Text("Approve carry-forward") }
                         }
                     }
                 } else Text("Choose a meeting to find confirmed, open commitments.", style = MaterialTheme.typography.bodySmall)
@@ -155,6 +178,11 @@ internal fun CommitmentLedgerContent(vm: MeetingViewModel) {
                             }
                             Text(item.text, style = MaterialTheme.typography.titleSmall)
                             Text(listOfNotNull(item.assignee?.let { "Owner: $it" }, item.dueDate?.let { "Due: $it" }).joinToString(" · ").ifBlank { "Owner and due date not assigned" }, style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                "Meeting ${item.meetingId}" + if (item.carriedFrom != null) " · Carried forward" else "",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                             if (item.reviewState == "suggested") {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Button(onClick = { vm.reviewCommitment(item.id, "confirmed") }) { Text("Confirm") }
@@ -168,15 +196,36 @@ internal fun CommitmentLedgerContent(vm: MeetingViewModel) {
                             item.closureEvidence?.let { Text("Closure evidence: $it", style = MaterialTheme.typography.bodySmall) }
                             TextButton(onClick = { vm.toggleCommitmentHistory(item.id) }) { Text(if (vm.expandedCommitmentId == item.id) "Hide lifecycle history" else "Show lifecycle history") }
                             if (vm.expandedCommitmentId == item.id) {
-                                vm.commitmentEvents[item.id].orEmpty().forEach { event ->
-                                    Text("${event.eventType} · ${event.createdAt}", style = MaterialTheme.typography.labelSmall)
-                                    event.evidence?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text("Lifecycle history", style = MaterialTheme.typography.labelMedium)
+                                    val events = vm.commitmentEvents[item.id]
+                                    if (events == null) Text("Loading history…", style = MaterialTheme.typography.bodySmall)
+                                    else if (events.isEmpty()) Text("No events recorded.", style = MaterialTheme.typography.bodySmall)
+                                    else events.forEach { event ->
+                                        Text("${event.eventType} · ${event.createdAt}", style = MaterialTheme.typography.labelSmall)
+                                        event.evidence?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                                    }
                                 }
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Updated ${item.updatedAt.take(10)}", style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("ID · ${item.id.take(8)}", style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+
+@Composable
+private fun LedgerMetric(title: String, value: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(value, style = MaterialTheme.typography.titleMedium)
+        Text(title, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
