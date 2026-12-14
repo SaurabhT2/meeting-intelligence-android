@@ -65,7 +65,13 @@ internal fun IntegrationsContent(vm: MeetingViewModel) {
     // Refresh Android's API-owned connection state when returning from the external auth app.
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) vm.refreshIntegrations()
+            if (event == Lifecycle.Event.ON_RESUME) {
+                vm.refreshIntegrations()
+                // Web refreshes both the provider directory and notification preferences on focus.
+                // Refresh the API-owned My Actions snapshot as well so reminder settings and unread
+                // notifications reflect changes made on another client while Android was backgrounded.
+                vm.refreshWorkflow()
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
