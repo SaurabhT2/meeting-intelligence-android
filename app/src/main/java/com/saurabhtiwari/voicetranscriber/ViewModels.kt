@@ -2072,13 +2072,18 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
 
     // ---- My Actions -------------------------------------------------------------------------
 
+    private fun applyLocalReminderPreferences(prefs: NotificationPrefs) {
+        actionItems.forEach { ActionReminderWorker.schedule(appContext, it, prefs) }
+    }
+
     fun refreshActions() {
         viewModelScope.launch {
             actionsLoading = true
             actionsError = ""
             try {
                 actionItems = backend.loadActionItems()
-                actionItems.forEach { ActionReminderWorker.schedule(appContext, it) }
+                notificationPrefs?.let(::applyLocalReminderPreferences)
+                    ?: actionItems.forEach { ActionReminderWorker.cancel(appContext, it.id) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -2219,7 +2224,8 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                     compareBy<WorkspaceActionItem> { it.dueDate ?: "9999-12-31" }
                         .thenByDescending { it.createdAt }
                 )
-                ActionReminderWorker.schedule(appContext, item)
+                notificationPrefs?.let { ActionReminderWorker.schedule(appContext, item, it) }
+                    ?: ActionReminderWorker.cancel(appContext, item.id)
                 refreshWorkflow()
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -2239,7 +2245,8 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
             try {
                 val updated = backend.updateActionStatus(item.id, status)
                 actionItems = actionItems.map { if (it.id == updated.id) updated else it }
-                ActionReminderWorker.schedule(appContext, updated)
+                notificationPrefs?.let { ActionReminderWorker.schedule(appContext, updated, it) }
+                    ?: ActionReminderWorker.cancel(appContext, updated.id)
                 refreshWorkflow()
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -2295,6 +2302,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                 notifications = backend.loadNotifications("unread")
                 val prefs = backend.loadNotificationPrefs()
                 notificationPrefs = prefs
+                applyLocalReminderPreferences(prefs)
                 // Keep the server-side subscription current (token rotation, reinstall).
                 if (prefs.pushEnabled && PushRegistrar.isAvailable(appContext)) {
                     runCatching { PushRegistrar.enable(appContext, backend) }
@@ -2389,7 +2397,9 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         val current = notificationPrefs ?: return
         if (days.isEmpty()) return
         workflowCall("Unable to save reminder settings.") {
-            notificationPrefs = backend.saveNotificationPrefs(current.copy(reminderLeadDays = days))
+            val saved = backend.saveNotificationPrefs(current.copy(reminderLeadDays = days))
+            notificationPrefs = saved
+            applyLocalReminderPreferences(saved)
         }
     }
 
@@ -2415,13 +2425,15 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
             reminderPreferencesError = ""
             reminderPreferencesNotice = ""
             try {
-                notificationPrefs = backend.saveNotificationPrefs(
+                val saved = backend.saveNotificationPrefs(
                     current.copy(
                         timezone = cleanTimezone,
                         remindersEnabled = remindersEnabled,
                         reminderLeadDays = leadDays.distinct().sortedDescending()
                     )
                 )
+                notificationPrefs = saved
+                applyLocalReminderPreferences(saved)
                 reminderPreferencesNotice = "Reminder preferences saved."
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -2446,9 +2458,11 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
             } else {
                 PushRegistrar.disable(appContext, backend)
             }
-            notificationPrefs = backend.saveNotificationPrefs(
+            val saved = backend.saveNotificationPrefs(
                 current.copy(pushEnabled = enabled)
             )
+            notificationPrefs = saved
+            applyLocalReminderPreferences(saved)
             workflowNotice = if (enabled) "Push reminders are on for this device." else "Push reminders are off."
         }
     }
