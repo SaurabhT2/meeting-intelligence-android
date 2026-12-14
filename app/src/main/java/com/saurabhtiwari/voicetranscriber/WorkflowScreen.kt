@@ -212,9 +212,15 @@ private fun ApprovalCard(approval: WorkflowApprovalRow, onApprove: () -> Unit, o
     val canDecide = Phase5Rules.canDecide(approval, Instant.now().toString())
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(approval.action?.summary ?: "Action pending approval", style = MaterialTheme.typography.titleSmall)
-            approval.action?.let {
-                Text("Destination: ${it.destination.replace('_', ' ')}", style = MaterialTheme.typography.bodySmall)
+            val action = approval.action
+            Text(action?.actionType?.replace('_', ' ') ?: "Agent proposal", style = MaterialTheme.typography.titleSmall)
+            if (action?.draft != null) {
+                Text(action.draft, style = MaterialTheme.typography.bodyMedium)
+            } else if (action != null) {
+                Text("Destination: ${action.destination.replace('_', ' ')}", style = MaterialTheme.typography.bodySmall)
+            }
+            if (action != null && action.evidenceCount > 0) {
+                Text("${action.evidenceCount} evidence references", style = MaterialTheme.typography.labelSmall)
             }
             approval.expiresAt?.let { Text("Expires $it", style = MaterialTheme.typography.bodySmall) }
             if (canDecide) {
@@ -239,10 +245,20 @@ private fun ActionCard(action: WorkflowActionRow, onHistory: () -> Unit, onRollb
                 val detail = action.failureMessage ?: action.failureCode
                 if (detail != null) Text(detail, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
+            if (action.status == "succeeded" && action.resultDraft != null) {
+                Text("Agent draft ready for review", style = MaterialTheme.typography.labelMedium)
+                Text(action.resultDraft, style = MaterialTheme.typography.bodyMedium)
+                Text("${action.actionType} · No external message was sent", style = MaterialTheme.typography.labelSmall)
+            }
+            if (action.status == "rolled_back") {
+                Text("Follow-up draft revoked", style = MaterialTheme.typography.labelMedium)
+                Text(action.rollbackReason ?: "No reason recorded", style = MaterialTheme.typography.bodySmall)
+                Text("Internal draft retained in audit history; no external message was sent.", style = MaterialTheme.typography.labelSmall)
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = onHistory) { Text("History") }
                 if (Phase5Rules.canProposeRollback(action)) {
-                    TextButton(onClick = onRollback) { Text("Roll back") }
+                    TextButton(onClick = onRollback) { Text("Propose rollback") }
                 }
             }
         }
