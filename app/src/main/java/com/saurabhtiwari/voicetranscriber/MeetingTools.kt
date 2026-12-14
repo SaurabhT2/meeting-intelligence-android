@@ -183,10 +183,12 @@ internal fun MeetingAnnotations(
             }
         }
         if (showNotes) notes.forEach { note ->
+            val start = note.startSeconds
             Text(
-                "${note.startSeconds?.let { clock((it * 1000).toInt()) }?.plus(" · ") ?: ""}${note.body}",
+                "${start?.let { clock((it * 1000).toInt()) }?.plus(" · ") ?: ""}${note.body}",
                 color = Muted,
-                style = MaterialTheme.typography.bodySmall
+                style = MaterialTheme.typography.bodySmall,
+                modifier = if (start == null) Modifier else Modifier.clickable { onPlayFrom(start) }
             )
         }
     }
