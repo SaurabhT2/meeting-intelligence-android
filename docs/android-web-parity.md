@@ -52,3 +52,33 @@ Android retains native-only Specialist Agents, local Whisper transcription, devi
 - [ ] Verify no device-only inference or business orchestration has been added to the API-owned workflows.
 
 A passing CI build is not a substitute for the manual device checks above. Record actual device model, Android version, app build SHA, and observed results before declaring parity complete.
+
+## Code-level parity audit — 2026-12-14
+
+Compared the Android workspace against the current `meeting-intelligence-web` main branch.
+
+### Aligned capabilities found in source
+
+- Executive Memory has the same nine work areas: overview, decisions, priorities, conflicts, risks, escalations, observations, entities and timeline.
+- Commitment Ledger includes carry-forward suggestions, review states, closure evidence and lifecycle history.
+- Promise to Delivery includes reporting windows, delivery outcomes, owner breakdown and repeated carry-forward analysis.
+- Location intelligence includes global and meeting consent, approximate/exact precision controls, snapshots, search, travel timeline, entity association, briefings, export and deletion.
+- Integrations include calendar export, Google Workspace OAuth, provider directory, signed webhook creation/removal and notification preferences.
+- Reminder settings use the same lead-day choices (0, 1, 2, 3 and 7 days). Push delivery is not active in the Web product and remains unavailable unless Android Firebase configuration is present.
+- Quick Ask and full Ask use the durable assistant job API; the Android client does not introduce a separate inference path.
+
+### Parity corrections applied
+
+- Android command-centre navigation now uses the same Workspace / Intelligence / Configuration grouping as Web. Ask and Specialist Agents remain additional Android destinations.
+- Android Privacy Centre now discloses the same external-provider execution limitation as Web, alongside retention, participant-consent and account-wide export/deletion gaps.
+
+### Explicitly incomplete / acceptance-gated
+
+- Account-wide export and deletion are not implemented in either workspace.
+- User-configurable audio, transcript and embedding retention still require an approved policy and backend acceptance.
+- The in-product participant-consent kit and legal review remain incomplete.
+- External provider OAuth and end-to-end execution are constrained; a provider appearing in the directory does not mean it is operational.
+- Web Push / FCM delivery is not active in the Web product; Android push also requires configured Firebase credentials.
+- Source-level parity does not prove runtime parity. Emulator acceptance and manual same-account cross-platform verification remain release gates.
+
+Do not mark Android at Web parity until the current commit passes build and emulator acceptance, followed by the manual device checklist above.
