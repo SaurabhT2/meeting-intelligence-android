@@ -116,3 +116,16 @@ Reviewed the current Android meeting-detail implementation against the Web meeti
 
 No concrete source-level endpoint mismatch was found in transcript correction, speaker label persistence, or named audio-clip lifecycle. Android's richer playback and export capabilities are native enhancements, not missing Web parity. Do not infer successful cross-device synchronization or playback from source inspection alone: those still require a same-account runtime check on a device. The current Android CI build is green; emulator/manual acceptance remains open.
 
+## Integration and notification parity audit — 2026-12-14
+
+- Android and Web use the same authenticated API contracts for provider directory, Google Workspace OAuth start, signed webhook creation/removal, calendar ICS export, notification preferences, unread notifications and notification status updates.
+- Web refreshes provider state and notification preferences when the browser regains focus. Android now refreshes both its provider directory and API-owned My Actions/notification snapshot when the app resumes from the external OAuth flow, so changes made on another client are not left stale.
+- Android's local reminder fallback now follows the shared reminder preferences: configured IANA timezone, selected lead days (0, 1, 2, 3, 7), reminder enablement and open-action status. When FCM push is enabled, local schedules are cancelled to avoid duplicate delivery. Updating reminder preferences immediately reschedules/cancels local work.
+- Added unit coverage for timezone conversion, lead-day scheduling, disabled reminders, FCM/local-delivery separation, completed actions, unsupported lead times and past reminder times.
+- Android FCM remains a platform-specific delivery option; Web Push/FCM is not active in the Web workspace. Without Firebase configuration, Android correctly reports push as unavailable rather than implying it is enabled.
+
+### Latest hosted validation
+
+- Android CI run #361 on code commit `2249dd386b4e387d34d0723258aba304f016fb68`: unit tests, lint, debug APK assembly, 16 KB alignment and artifact upload all passed.
+- Emulator acceptance remains queued; manual same-account Android/Web verification is still required before declaring full parity.
+
