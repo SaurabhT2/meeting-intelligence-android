@@ -45,7 +45,12 @@ data class WorkflowActionRow(
     val failureCode: String?,
     val failureMessage: String?,
     val summary: String,
-    val createdAt: String
+    val createdAt: String,
+    val draft: String? = null,
+    val resultDraft: String? = null,
+    val evidenceCount: Int = 0,
+    val rollbackReason: String? = null,
+    val compensationActionId: String? = null
 )
 
 /** A pending approval joined with the action it authorises. */
@@ -122,6 +127,9 @@ internal fun describeWorkflowAction(actionType: String, destination: String, pay
 internal fun JSONObject.toWorkflowActionRow(): WorkflowActionRow {
     val type = optString("action_type")
     val destination = optString("destination", "internal")
+    val payload = optJSONObject("payload")
+    val result = optJSONObject("result")
+    val rollback = result?.optJSONObject("rollback")
     return WorkflowActionRow(
         id = getString("id"),
         actionType = type,
@@ -130,8 +138,13 @@ internal fun JSONObject.toWorkflowActionRow(): WorkflowActionRow {
         requiresApproval = optBoolean("requires_approval", true),
         failureCode = optNullableString("failure_code"),
         failureMessage = optNullableString("failure_message"),
-        summary = describeWorkflowAction(type, destination, optJSONObject("payload")),
-        createdAt = optString("created_at")
+        summary = describeWorkflowAction(type, destination, payload),
+        createdAt = optString("created_at"),
+        draft = payload?.optNullableString("draft"),
+        resultDraft = result?.optNullableString("draft"),
+        evidenceCount = optJSONArray("evidence")?.length() ?: 0,
+        rollbackReason = rollback?.optNullableString("reason"),
+        compensationActionId = optNullableString("compensation_action_id")
     )
 }
 
@@ -235,7 +248,10 @@ internal object Phase5Rules {
 
     /** Only an action that actually ran can be compensated, and compensations cannot nest. */
     fun canProposeRollback(action: WorkflowActionRow): Boolean =
-        action.status == "succeeded" && !action.actionType.startsWith(COMPENSATION_PREFIX)
+        action.status == "succeeded" &&
+            action.actionType == "prepare_follow_up_draft" &&
+            action.destination == "internal" &&
+            action.compensationActionId == null
 
     /** Approve/reject is offered only while the approval is still pending and unexpired. */
     fun canDecide(approval: WorkflowApprovalRow, nowIso: String): Boolean {
