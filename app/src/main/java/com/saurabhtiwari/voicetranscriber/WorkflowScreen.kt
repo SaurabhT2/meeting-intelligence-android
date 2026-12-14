@@ -45,7 +45,7 @@ internal fun ActionsTabContent(vm: MeetingViewModel) {
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            FilterChip(selected = selectedPanel == "tasks", onClick = { vm.actionsPanel = "tasks"; vm.refreshActions() }, label = { Text("Tasks") })
+            FilterChip(selected = selectedPanel == "tasks", onClick = { vm.actionsPanel = "tasks"; vm.refreshActions(); vm.refreshWorkflow() }, label = { Text("Tasks") })
             FilterChip(
                 selected = selectedPanel == "workflow",
                 onClick = { vm.actionsPanel = "workflow"; vm.refreshWorkflow() },
