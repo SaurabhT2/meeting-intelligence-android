@@ -48,7 +48,6 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PlayArrow
@@ -61,16 +60,12 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -186,7 +181,6 @@ internal fun MeetingWorkspaceScreen(
     }
 
     val transcriptionStatus = transcription.status.ifBlank { vm.hint }
-    var commandMenuExpanded by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = Canvas,
@@ -208,36 +202,6 @@ internal fun MeetingWorkspaceScreen(
                     }) {
                         androidx.compose.material3.Icon(Icons.Default.Settings, contentDescription = "Integrations and notifications", tint = Ink)
                     }
-                    Box {
-                        androidx.compose.material3.IconButton(onClick = { commandMenuExpanded = true }) {
-                            androidx.compose.material3.Icon(Icons.Default.Menu, contentDescription = "Open command center", tint = Ink)
-                        }
-                        DropdownMenu(
-                            expanded = commandMenuExpanded,
-                            onDismissRequest = { commandMenuExpanded = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("Transcribe") },
-                                onClick = { commandMenuExpanded = false; vm.tab = WorkspaceTab.TRANSCRIBE; vm.loadCustomVocabulary() }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Executive memory") },
-                                onClick = { commandMenuExpanded = false; vm.tab = WorkspaceTab.MEMORY; vm.refreshMemory() }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Location intelligence") },
-                                onClick = { commandMenuExpanded = false; vm.tab = WorkspaceTab.LOCATION }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Profile settings") },
-                                onClick = { commandMenuExpanded = false; vm.tab = WorkspaceTab.PROFILE; vm.loadCustomVocabulary() }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Privacy centre") },
-                                onClick = { commandMenuExpanded = false; vm.tab = WorkspaceTab.PRIVACY; vm.refreshFeatureFlags() }
-                            )
-                        }
-                    }
                     Row(
                         modifier = Modifier.padding(end = 8.dp).clip(CircleShape)
                             .background(BlueTint).size(34.dp),
@@ -258,47 +222,27 @@ internal fun MeetingWorkspaceScreen(
             )
         },
         bottomBar = {
-            WorkspaceNavigationBar(
-                selectedTab = vm.tab,
-                onTabSelected = { selected ->
-                    when (selected) {
-                        WorkspaceTab.OVERVIEW, WorkspaceTab.LOCATION -> vm.tab = selected
-                        WorkspaceTab.TRANSCRIBE -> { vm.tab = selected; vm.loadCustomVocabulary() }
-                        WorkspaceTab.HISTORY -> {
-                            vm.tab = selected
-                            vm.refreshHistory()
-                        }
-                        WorkspaceTab.ACTIONS -> {
-                            vm.tab = selected
-                            vm.refreshActions()
-                        }
-                        WorkspaceTab.MEMORY -> {
-                            vm.tab = selected
-                            vm.refreshMemory()
-                        }
-                        WorkspaceTab.ASK -> {
-                            vm.tab = selected
-                            vm.refreshHistory()
-                        }
-                        WorkspaceTab.AGENTS -> {
-                            vm.tab = selected
-                            vm.refreshSpecialistAgents()
-                        }
-                        WorkspaceTab.INTEGRATIONS -> {
-                            vm.tab = selected
-                            vm.refreshIntegrations()
-                        }
-                        WorkspaceTab.PROFILE -> {
-                            vm.tab = selected
-                            vm.loadCustomVocabulary()
-                        }
-                        WorkspaceTab.PRIVACY -> {
-                            vm.tab = selected
-                            vm.refreshFeatureFlags()
-                        }
+            WorkspaceCommandBar { selected, actionPanel ->
+                vm.tab = selected
+                if (actionPanel != null) vm.actionsPanel = actionPanel
+                when (selected) {
+                    WorkspaceTab.OVERVIEW, WorkspaceTab.LOCATION -> Unit
+                    WorkspaceTab.TRANSCRIBE -> vm.loadCustomVocabulary()
+                    WorkspaceTab.HISTORY -> vm.refreshHistory()
+                    WorkspaceTab.ACTIONS -> when (actionPanel ?: vm.actionsPanel) {
+                        "workflow" -> vm.refreshWorkflow()
+                        "ledger" -> vm.refreshCommitments()
+                        "delivery" -> Unit
+                        else -> vm.refreshActions()
                     }
+                    WorkspaceTab.MEMORY -> vm.refreshMemory()
+                    WorkspaceTab.ASK -> vm.refreshHistory()
+                    WorkspaceTab.AGENTS -> vm.refreshSpecialistAgents()
+                    WorkspaceTab.INTEGRATIONS -> vm.refreshIntegrations()
+                    WorkspaceTab.PROFILE -> vm.loadCustomVocabulary()
+                    WorkspaceTab.PRIVACY -> vm.refreshFeatureFlags()
                 }
-            )
+            }
         }
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
