@@ -472,8 +472,16 @@ fun ExecutiveMemoryWorkspace(backend: WorkspaceBackend) {
                     OutlinedTextField(value = observationEdits[id] ?: item.memoryText("content", ""), onValueChange = { observationEdits[id] = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Observation") }, minLines = 2)
                     Text("${item.memoryText("observation_type")} · Meeting ${item.memoryText("source_meeting_id")} · Evidence ${item.optDouble("evidence_start_seconds", -1.0)} sec")
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Button(onClick = { scope.launch { mutate("/api/v1/memory/observations/$id/review", "PATCH", JSONObject().put("review_state", "confirmed").put("entity_id", nullableMemoryValue(selectedEntityId)).put("clear_entity", selectedEntityId.isBlank()), "Observation confirmed.") } }, enabled = busy.isBlank()) { Text("Confirm") }
-                        OutlinedButton(onClick = { scope.launch { mutate("/api/v1/memory/observations/$id/review", "PATCH", JSONObject().put("review_state", "corrected").put("content", observationEdits[id] ?: item.memoryText("content")).put("entity_id", nullableMemoryValue(selectedEntityId)).put("clear_entity", selectedEntityId.isBlank()), "Observation correction saved.") } }, enabled = busy.isBlank()) { Text("Save correction") }
+                        Button(onClick = { scope.launch {
+                            val body = JSONObject().put("review_state", "confirmed")
+                            if (selectedEntityId.isNotBlank()) body.put("entity_id", selectedEntityId)
+                            mutate("/api/v1/memory/observations/$id/review", "PATCH", body, "Observation confirmed.")
+                        } }, enabled = busy.isBlank()) { Text("Confirm") }
+                        OutlinedButton(onClick = { scope.launch {
+                            val body = JSONObject().put("review_state", "corrected").put("content", observationEdits[id] ?: item.memoryText("content"))
+                            if (selectedEntityId.isNotBlank()) body.put("entity_id", selectedEntityId)
+                            mutate("/api/v1/memory/observations/$id/review", "PATCH", body, "Observation correction saved.")
+                        } }, enabled = busy.isBlank()) { Text("Save correction") }
                         OutlinedButton(onClick = { scope.launch { mutate("/api/v1/memory/observations/$id/review", "PATCH", JSONObject().put("review_state", "rejected"), "Observation rejected.") } }, enabled = busy.isBlank()) { Text("Reject") }
                         OutlinedButton(onClick = { scope.launch { mutate("/api/v1/memory/observations/$id", "DELETE", message = "Observation deleted.") } }, enabled = busy.isBlank()) { Text("Delete") }
                     }
