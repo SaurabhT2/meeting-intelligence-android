@@ -47,6 +47,7 @@ internal fun ActionsContent(
     actions: List<WorkspaceActionItem>,
     meetings: List<RecordingItem>,
     loading: Boolean,
+    mutationBusy: Boolean,
     error: String,
     onRefresh: () -> Unit,
     onCreate: (meetingId: String, text: String, assignee: String?, dueDate: String?) -> Unit,
@@ -139,7 +140,7 @@ internal fun ActionsContent(
                     }
                     TextButton(
                         onClick = { meetingMenu = true },
-                        enabled = availableMeetings.isNotEmpty()
+                        enabled = !mutationBusy && availableMeetings.isNotEmpty()
                     ) {
                         Text(selectedMeeting?.title ?: "Select source meeting")
                     }
@@ -170,7 +171,7 @@ internal fun ActionsContent(
                         )
                         showCreate = false
                     },
-                    enabled = text.isNotBlank() && selectedMeetingId.isNotBlank()
+                    enabled = !mutationBusy && text.isNotBlank() && selectedMeetingId.isNotBlank()
                 ) { Text("Save action") }
             },
             dismissButton = {
@@ -240,7 +241,8 @@ internal fun ActionsContent(
                                 checked = action.status == "done",
                                 onCheckedChange = {
                                     onStatusChange(action, if (it) "done" else "open")
-                                }
+                                },
+                                enabled = !mutationBusy
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -257,7 +259,7 @@ internal fun ActionsContent(
                                     style = MaterialTheme.typography.labelSmall
                                 )
                             }
-                            IconButton(onClick = { onDelete(action) }) {
+                            IconButton(onClick = { onDelete(action) }, enabled = !mutationBusy) {
                                 Icon(
                                     Icons.Default.Delete,
                                     contentDescription = "Delete action",
