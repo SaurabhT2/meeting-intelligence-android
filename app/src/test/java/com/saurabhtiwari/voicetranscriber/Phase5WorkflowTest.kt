@@ -113,6 +113,36 @@ class Phase5WorkflowTest {
     }
 
     @Test
+    fun approvalExpiryComparesActualInstantsAcrossOffsetsAndFailsClosed() {
+        fun approval(expires: String) =
+            WorkflowApprovalRow("p", "pending", "2026-11-29T00:00:00Z", expires, null)
+
+        // 05:00 at UTC+05:30 is 23:30Z on the previous day: already expired.
+        assertFalse(
+            Phase5Rules.canDecide(
+                approval("2026-12-01T05:00:00+05:30"),
+                "2026-12-01T00:00:00Z"
+            )
+        )
+        // 00:30Z is still in the future relative to 00:00Z, despite the local offset.
+        assertTrue(
+            Phase5Rules.canDecide(
+                approval("2026-12-01T00:30:00Z"),
+                "2026-12-01T01:00:00+01:00"
+            )
+        )
+        // Expiry is exclusive: an approval cannot be decided at the exact expiry instant.
+        assertFalse(
+            Phase5Rules.canDecide(
+                approval("2026-12-01T00:00:00Z"),
+                "2026-12-01T01:00:00+01:00"
+            )
+        )
+        assertFalse(Phase5Rules.canDecide(approval("not-a-timestamp"), "2026-12-01T00:00:00Z"))
+        assertFalse(Phase5Rules.canDecide(approval("2026-12-02T00:00:00Z"), "invalid-now"))
+    }
+
+    @Test
     fun rollbackReasonMatchesApiLimits() {
         assertFalse(Phase5Rules.validRollbackReason("  ab "))
         assertTrue(Phase5Rules.validRollbackReason("abc"))
