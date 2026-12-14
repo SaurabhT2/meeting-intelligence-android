@@ -107,6 +107,7 @@ fun ExecutiveMemoryWorkspace(backend: WorkspaceBackend) {
     var priorityEntityId by remember { mutableStateOf("") }
     var priorityNote by remember { mutableStateOf("") }
     var selectedEntityId by remember { mutableStateOf("") }
+    var selectedObservationEntityId by remember { mutableStateOf("") }
     var supersedeDecisionId by remember { mutableStateOf("") }
     var reviewNote by remember { mutableStateOf("") }
     val observationEdits = remember { mutableStateMapOf<String, String>() }
@@ -467,8 +468,8 @@ fun ExecutiveMemoryWorkspace(backend: WorkspaceBackend) {
             "observations" -> MemoryPanel("Memory review · ${observationRows.size} awaiting review") {
                 Text("Optional entity association. Select an entity before confirming or correcting an observation.")
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    FilterChip(selected = selectedEntityId.isBlank(), onClick = { selectedEntityId = "" }, label = { Text("No entity") })
-                    activeEntities.forEach { entity -> FilterChip(selected = selectedEntityId == entity.memoryText("id"), onClick = { selectedEntityId = entity.memoryText("id") }, label = { Text(entity.memoryText("canonical_name")) }) }
+                    FilterChip(selected = selectedObservationEntityId.isBlank(), onClick = { selectedObservationEntityId = "" }, label = { Text("Keep current") })
+                    activeEntities.forEach { entity -> FilterChip(selected = selectedObservationEntityId == entity.memoryText("id"), onClick = { selectedObservationEntityId = entity.memoryText("id") }, label = { Text(entity.memoryText("canonical_name")) }) }
                 }
                 observationRows.forEach { item ->
                     val id = item.memoryText("id")
@@ -477,12 +478,12 @@ fun ExecutiveMemoryWorkspace(backend: WorkspaceBackend) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Button(onClick = { scope.launch {
                             val body = JSONObject().put("review_state", "confirmed")
-                            if (selectedEntityId.isNotBlank()) body.put("entity_id", selectedEntityId)
+                            if (selectedObservationEntityId.isNotBlank()) body.put("entity_id", selectedObservationEntityId)
                             mutate("/api/v1/memory/observations/$id/review", "PATCH", body, "Observation confirmed.")
                         } }, enabled = busy.isBlank()) { Text("Confirm") }
                         OutlinedButton(onClick = { scope.launch {
                             val body = JSONObject().put("review_state", "corrected").put("content", observationEdits[id] ?: item.memoryText("content"))
-                            if (selectedEntityId.isNotBlank()) body.put("entity_id", selectedEntityId)
+                            if (selectedObservationEntityId.isNotBlank()) body.put("entity_id", selectedObservationEntityId)
                             mutate("/api/v1/memory/observations/$id/review", "PATCH", body, "Observation correction saved.")
                         } }, enabled = busy.isBlank()) { Text("Save correction") }
                         OutlinedButton(onClick = { scope.launch { mutate("/api/v1/memory/observations/$id/review", "PATCH", JSONObject().put("review_state", "rejected"), "Observation rejected.") } }, enabled = busy.isBlank()) { Text("Reject") }
