@@ -2215,6 +2215,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                         .thenByDescending { it.createdAt }
                 )
                 ActionReminderWorker.schedule(appContext, item)
+                refreshWorkflow()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -2230,6 +2231,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                 val updated = backend.updateActionStatus(item.id, status)
                 actionItems = actionItems.map { if (it.id == updated.id) updated else it }
                 ActionReminderWorker.schedule(appContext, updated)
+                refreshWorkflow()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -2245,6 +2247,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                 backend.deleteActionItem(item.id)
                 actionItems = actionItems.filterNot { it.id == item.id }
                 ActionReminderWorker.cancel(appContext, item.id)
+                refreshWorkflow()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
