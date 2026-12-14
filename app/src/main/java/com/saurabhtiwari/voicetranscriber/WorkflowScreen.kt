@@ -36,27 +36,27 @@ import java.time.Instant
 /** Actions tab: personal tasks (existing) and the Phase 5 workflow panel behind a simple switch. */
 @Composable
 internal fun ActionsTabContent(vm: MeetingViewModel) {
-    var selectedPanel by remember { mutableStateOf("tasks") }
+    val selectedPanel = vm.actionsPanel
     val pending = vm.workflowSnapshot?.pendingApprovals?.size ?: 0
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            FilterChip(selected = selectedPanel == "tasks", onClick = { selectedPanel = "tasks" }, label = { Text("Tasks") })
+            FilterChip(selected = selectedPanel == "tasks", onClick = { vm.actionsPanel = "tasks"; vm.refreshActions() }, label = { Text("Tasks") })
             FilterChip(
                 selected = selectedPanel == "workflow",
-                onClick = { selectedPanel = "workflow"; vm.refreshWorkflow() },
+                onClick = { vm.actionsPanel = "workflow"; vm.refreshWorkflow() },
                 label = { Text(if (pending > 0) "Workflow ($pending)" else "Workflow") }
             )
             FilterChip(
                 selected = selectedPanel == "ledger",
-                onClick = { selectedPanel = "ledger"; vm.refreshCommitments() },
+                onClick = { vm.actionsPanel = "ledger"; vm.refreshCommitments() },
                 label = { Text("Commitment Ledger") }
             )
             FilterChip(
                 selected = selectedPanel == "delivery",
-                onClick = { selectedPanel = "delivery" },
+                onClick = { vm.actionsPanel = "delivery" },
                 label = { Text("Delivery") }
             )
         }
