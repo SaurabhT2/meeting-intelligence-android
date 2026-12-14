@@ -43,7 +43,8 @@ internal fun ActionsContent(
     onRefresh: () -> Unit,
     onCreate: (meetingId: String, text: String, assignee: String?, dueDate: String?) -> Unit,
     onStatusChange: (WorkspaceActionItem, String) -> Unit,
-    onDelete: (WorkspaceActionItem) -> Unit
+    onDelete: (WorkspaceActionItem) -> Unit,
+    modifier: Modifier = Modifier.fillMaxSize()
 ) {
     var showCreate by remember { mutableStateOf(false) }
     var filter by remember { mutableStateOf("open") }
@@ -131,7 +132,7 @@ internal fun ActionsContent(
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().padding(vertical = 12.dp),
+        modifier = modifier.padding(vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
