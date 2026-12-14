@@ -155,16 +155,20 @@ internal fun MeetingAnnotations(
     onAddBookmark: () -> Unit,
     onDeleteBookmark: (String) -> Unit,
     onAddHumanNote: (String) -> Unit,
-    onPlayFrom: (Double) -> Unit
+    onPlayFrom: (Double) -> Unit,
+    showBookmarks: Boolean = true,
+    showNotes: Boolean = true
 ) {
     var showNoteDialog by remember { mutableStateOf(false) }
     var noteText by remember { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = onAddBookmark) { Text("Bookmark this moment") }
-            TextButton(onClick = { showNoteDialog = true }) { Text("Add note") }
+        if (showBookmarks || showNotes) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (showBookmarks) TextButton(onClick = onAddBookmark) { Text("Bookmark this moment") }
+                if (showNotes) TextButton(onClick = { showNoteDialog = true }) { Text("Add note") }
+            }
         }
-        marks.forEach { mark ->
+        if (showBookmarks) marks.forEach { mark ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(
                     onClick = { onPlayFrom(mark.startSeconds) },
@@ -178,7 +182,7 @@ internal fun MeetingAnnotations(
                 }
             }
         }
-        notes.forEach { note ->
+        if (showNotes) notes.forEach { note ->
             Text(
                 "${note.startSeconds?.let { clock((it * 1000).toInt()) }?.plus(" · ") ?: ""}${note.body}",
                 color = Muted,
@@ -186,7 +190,7 @@ internal fun MeetingAnnotations(
             )
         }
     }
-    if (showNoteDialog) {
+    if (showNoteDialog && showNotes) {
         AlertDialog(
             onDismissRequest = { showNoteDialog = false },
             title = { Text("Add a meeting note") },
