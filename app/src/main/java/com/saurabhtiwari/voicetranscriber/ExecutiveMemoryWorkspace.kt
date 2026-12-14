@@ -2,6 +2,7 @@ package com.saurabhtiwari.voicetranscriber
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -222,7 +223,7 @@ fun ExecutiveMemoryWorkspace(backend: WorkspaceBackend) {
 
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val tabs = listOf("overview" to "Overview", "decisions" to "Decisions", "priorities" to "Priorities", "conflicts" to "Conflicts", "risks" to "Risks", "escalations" to "Escalations", "observations" to "Review", "entities" to "Entities", "timeline" to "Timeline")
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 tabs.take(5).forEach { (id, label) ->
                     FilterChip(selected = tab == id, onClick = { tab = id }, label = { Text(label) })
                 }
