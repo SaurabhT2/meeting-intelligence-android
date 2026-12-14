@@ -110,6 +110,8 @@ class Phase5WorkflowTest {
         assertFalse(Phase5Rules.canDecide(approval("pending", "2026-11-30T12:00:00Z"), now))
         assertFalse(Phase5Rules.canDecide(approval("approved", null), now))
         assertFalse(Phase5Rules.canDecide(approval("expired", null), now))
+        // A missing joined action is not safe to present for user approval.
+        assertFalse(Phase5Rules.canDecide(approval("pending", null), now))
     }
 
     @Test
