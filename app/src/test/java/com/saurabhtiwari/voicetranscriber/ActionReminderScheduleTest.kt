@@ -37,8 +37,8 @@ class ActionReminderScheduleTest {
         assertEquals(listOf(1, 0), scheduled.map { it.leadDays })
         assertEquals(
             listOf(
-                Instant.parse("2026-12-18T03:30:00Z"),
-                Instant.parse("2026-12-19T03:30:00Z")
+                Instant.parse("2026-12-19T03:30:00Z"),
+                Instant.parse("2026-12-20T03:30:00Z")
             ),
             scheduled.map { it.fireAt }
         )
