@@ -14,6 +14,10 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -33,7 +37,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ActionsContent(
     actions: List<WorkspaceActionItem>,
@@ -59,6 +67,14 @@ internal fun ActionsContent(
         var text by remember { mutableStateOf("") }
         var assignee by remember { mutableStateOf("") }
         var dueDate by remember { mutableStateOf("") }
+        var showDueDatePicker by remember { mutableStateOf(false) }
+        val dueDatePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = dueDate.takeIf { it.isNotBlank() }?.let { value ->
+                runCatching {
+                    LocalDate.parse(value).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+                }.getOrNull()
+            }
+        )
         var selectedMeetingId by remember {
             mutableStateOf(availableMeetings.firstOrNull()?.meetingId.orEmpty())
         }
@@ -82,13 +98,45 @@ internal fun ActionsContent(
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
-                    OutlinedTextField(
-                        value = dueDate,
-                        onValueChange = { dueDate = it },
-                        label = { Text("Due date (YYYY-MM-DD)") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = dueDate,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Due date") },
+                            placeholder = { Text("Optional") },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true
+                        )
+                        TextButton(onClick = { showDueDatePicker = true }) {
+                            Text(if (dueDate.isBlank()) "Choose" else "Change")
+                        }
+                        if (dueDate.isNotBlank()) {
+                            TextButton(onClick = { dueDate = "" }) { Text("Clear") }
+                        }
+                    }
+                    if (showDueDatePicker) {
+                        DatePickerDialog(
+                            onDismissRequest = { showDueDatePicker = false },
+                            confirmButton = {
+                                TextButton(
+                                    onClick = {
+                                        dueDatePickerState.selectedDateMillis?.let { millis ->
+                                            dueDate = Instant.ofEpochMilli(millis)
+                                                .atZone(ZoneOffset.UTC).toLocalDate().toString()
+                                        }
+                                        showDueDatePicker = false
+                                    },
+                                    enabled = dueDatePickerState.selectedDateMillis != null
+                                ) { Text("Set date") }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { showDueDatePicker = false }) { Text("Cancel") }
+                            }
+                        ) {
+                            DatePicker(state = dueDatePickerState)
+                        }
+                    }
                     TextButton(
                         onClick = { meetingMenu = true },
                         enabled = availableMeetings.isNotEmpty()
