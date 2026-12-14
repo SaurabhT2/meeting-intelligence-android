@@ -79,21 +79,29 @@ internal fun WorkspaceCommandBar(
             }
         }
     }
-    val destinations = listOf(
-        WorkspaceDestination("Home", WorkspaceTab.OVERVIEW),
-        WorkspaceDestination("New meeting", WorkspaceTab.TRANSCRIBE),
-        WorkspaceDestination("Prior meetings", WorkspaceTab.HISTORY),
-        WorkspaceDestination("Actions", WorkspaceTab.ACTIONS, "tasks"),
-        WorkspaceDestination("Workflow approvals", WorkspaceTab.ACTIONS, "workflow"),
-        WorkspaceDestination("Commitments", WorkspaceTab.ACTIONS, "ledger"),
-        WorkspaceDestination("Delivery", WorkspaceTab.ACTIONS, "delivery"),
-        WorkspaceDestination("Insights", WorkspaceTab.MEMORY),
-        WorkspaceDestination("Locations", WorkspaceTab.LOCATION),
-        WorkspaceDestination("Ask your workspace", WorkspaceTab.ASK),
-        WorkspaceDestination("Specialist agents", WorkspaceTab.AGENTS),
-        WorkspaceDestination("Integrations", WorkspaceTab.INTEGRATIONS),
-        WorkspaceDestination("Profile", WorkspaceTab.PROFILE),
-        WorkspaceDestination("Privacy", WorkspaceTab.PRIVACY)
+    // Keep the same three navigation groups as Web. Native-only Ask and Specialist Agents
+    // remain in Intelligence because they are workspace capabilities, not configuration.
+    val destinationGroups = listOf(
+        "Workspace" to listOf(
+            WorkspaceDestination("Home", WorkspaceTab.OVERVIEW),
+            WorkspaceDestination("New meeting", WorkspaceTab.TRANSCRIBE),
+            WorkspaceDestination("Prior meetings", WorkspaceTab.HISTORY)
+        ),
+        "Intelligence" to listOf(
+            WorkspaceDestination("Actions", WorkspaceTab.ACTIONS, "tasks"),
+            WorkspaceDestination("Workflow approvals", WorkspaceTab.ACTIONS, "workflow"),
+            WorkspaceDestination("Commitments", WorkspaceTab.ACTIONS, "ledger"),
+            WorkspaceDestination("Delivery", WorkspaceTab.ACTIONS, "delivery"),
+            WorkspaceDestination("Insights", WorkspaceTab.MEMORY),
+            WorkspaceDestination("Locations", WorkspaceTab.LOCATION),
+            WorkspaceDestination("Ask your workspace", WorkspaceTab.ASK),
+            WorkspaceDestination("Specialist agents", WorkspaceTab.AGENTS)
+        ),
+        "Configuration" to listOf(
+            WorkspaceDestination("Integrations", WorkspaceTab.INTEGRATIONS),
+            WorkspaceDestination("Profile", WorkspaceTab.PROFILE),
+            WorkspaceDestination("Privacy", WorkspaceTab.PRIVACY)
+        )
     )
 
     if (showAnswer) {
@@ -139,14 +147,27 @@ internal fun WorkspaceCommandBar(
                                 Icon(Icons.Default.Menu, contentDescription = "Open workspace navigation", tint = Ink)
                             }
                             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                                destinations.forEach { destination ->
+                                destinationGroups.forEach { (section, destinations) ->
                                     DropdownMenuItem(
-                                        text = { Text(destination.label) },
-                                        onClick = {
-                                            expanded = false
-                                            onNavigate(destination.tab, destination.actionPanel)
-                                        }
+                                        text = {
+                                            Text(
+                                                section.uppercase(),
+                                                style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                                                color = Muted
+                                            )
+                                        },
+                                        enabled = false,
+                                        onClick = {}
                                     )
+                                    destinations.forEach { destination ->
+                                        DropdownMenuItem(
+                                            text = { Text(destination.label) },
+                                            onClick = {
+                                                expanded = false
+                                                onNavigate(destination.tab, destination.actionPanel)
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }
