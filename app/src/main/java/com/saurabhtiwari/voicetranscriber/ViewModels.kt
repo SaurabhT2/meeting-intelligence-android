@@ -1991,7 +1991,8 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
     fun addHumanNote(body: String) {
         val meetingId = currentMeeting?.meetingId ?: return
         if (body.isBlank()) return
-        val positionSeconds = playerState.value.positionMs.coerceAtLeast(0) / 1000.0
+        val positionSeconds = playerState.value.takeIf { it.loaded }
+            ?.let { it.positionMs.coerceAtLeast(0) / 1000.0 }
         viewModelScope.launch {
             try {
                 val note = backend.createHumanNote(meetingId, body, positionSeconds)
