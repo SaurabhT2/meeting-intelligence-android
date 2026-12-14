@@ -20,6 +20,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,11 +30,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.launch
 
 @Composable
 internal fun IntegrationsContent(vm: MeetingViewModel) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var webhookName by remember { mutableStateOf("Meeting Intelligence webhook") }
     var webhookUrl by remember { mutableStateOf("") }
     var eventTypes by remember { mutableStateOf("action.execution_succeeded,approval.granted") }
@@ -54,6 +59,20 @@ internal fun IntegrationsContent(vm: MeetingViewModel) {
     LaunchedEffect(Unit) {
         if (vm.integrationDirectory == null) vm.refreshIntegrations()
         if (vm.notificationPrefs == null) vm.refreshWorkflow()
+    }
+
+    // Web refreshes its provider directory when the browser regains focus after OAuth.
+    // Refresh Android's API-owned connection state when returning from the external auth app.
+    DisposableEffect(lifecycleOwner) {
+        var hasResumed = false
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                if (hasResumed) vm.refreshIntegrations()
+                hasResumed = true
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     val directory = vm.integrationDirectory
