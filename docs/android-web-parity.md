@@ -90,3 +90,29 @@ Compared the Android workspace against the current `meeting-intelligence-web` ma
 - Source-level parity does not prove runtime parity. Emulator acceptance and manual same-account cross-platform verification remain release gates.
 
 Do not mark Android at Web parity until the current commit passes build and emulator acceptance, followed by the manual device checklist above.
+
+## Meeting detail parity audit — 2026-12-14
+
+Reviewed the current Android meeting-detail implementation against the Web meeting-detail flows and the shared API contracts.
+
+| Capability | Android implementation | Web implementation | Source-level result |
+| --- | --- | --- | --- |
+| Transcript corrections | `WorkspaceBackend.updateMeetingTranscript` uses `PATCH /api/v1/library/meetings/{id}/transcript`; local-only transcripts remain on-device until sync. | `saveTranscript` uses the same PATCH route and `{ content }` payload. | Aligned |
+| Speaker display names | `setSpeakerDisplayName` uses authenticated PUT/DELETE on `/api/v1/meetings/{id}/speakers/labels/{speakerId}`; server-provided `display_name` is parsed by `SpeakerTranscripts`. | Uses the same authenticated PUT/DELETE route; updates the current meeting from the API response. | Aligned |
+| Speaker diarization display | Groups timestamped segments by speaker, preserves word timing/confidence, computes speaking share and explains when labels are unavailable. | Uses the server's segments and speaker metadata for the transcript view. | Android has additional native detail; verify same-account display on device |
+| Transcript find | Supports transcript search, match highlighting and match-only view; history search also covers local text and server matches. | Provides workspace-wide meeting search and transcript editing. | Different surfaces; no source-level regression identified |
+| Transcript export | Native Markdown, plain-text and JSON export includes speaker turns, timestamps and notes; tests cover edge cases. | No equivalent export action was found in the reviewed Web meeting-detail surface. | Android native enhancement, not a parity blocker |
+| Audio playback | Native playback supports seek, speed, waveform, skip-silence and non-destructive trim. | Uses the browser audio player with native browser controls. | Android has additional native controls |
+| Bookmarks and notes | Meeting-scoped annotations use API-backed records; timestamp navigation loads secure audio before seeking. | Meeting-scoped bookmarks and human notes use the same library API. | Aligned at API ownership level |
+| Named audio highlights | Android creates a WAV from a selected range, obtains a signed upload URL, completes the API upload, and supports list/delete/share. | Web creates a WAV from the selected range, uploads through a signed storage session, completes the same API lifecycle, and supports list/delete/share. | Same API lifecycle; upload mechanics are platform-specific |
+
+### Existing automated coverage reviewed
+
+- Android: `SpeakerAliasesTest`, `SpeakerTranscriptTest`, `SpeakerTranscriptEdgeCasesTest`, `TranscriptFindTest`, `TranscriptExportTest`, `TranscriptExportEdgeCasesTest`, `AudioClipsTest` and audio-analysis tests.
+- API: `test_speaker_labels.py` covers owner-scoped label upsert/reset and merging `display_name` into meeting detail; `test_library_api.py` covers library annotations and clip lifecycle.
+- Web: transcript corrections and speaker labels call the same authenticated API routes as Android; audio highlight creation, completion, listing, deletion and sharing are wired to the shared library API.
+
+### Findings and remaining acceptance
+
+No concrete source-level endpoint mismatch was found in transcript correction, speaker label persistence, or named audio-clip lifecycle. Android's richer playback and export capabilities are native enhancements, not missing Web parity. Do not infer successful cross-device synchronization or playback from source inspection alone: those still require a same-account runtime check on a device. The current Android CI build is green; emulator/manual acceptance remains open.
+
