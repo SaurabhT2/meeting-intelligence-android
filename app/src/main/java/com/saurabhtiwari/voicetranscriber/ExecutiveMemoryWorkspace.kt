@@ -100,12 +100,14 @@ fun ExecutiveMemoryWorkspace(backend: WorkspaceBackend) {
     var relationshipSource by remember { mutableStateOf("") }
     var relationshipTarget by remember { mutableStateOf("") }
     var relationshipType by remember { mutableStateOf("works_with") }
+    var relationshipSelectionSide by remember { mutableStateOf("source") }
     var priorityTitle by remember { mutableStateOf("") }
     var priorityDescription by remember { mutableStateOf("") }
     var priorityTargetDate by remember { mutableStateOf("") }
     var priorityEntityId by remember { mutableStateOf("") }
     var priorityNote by remember { mutableStateOf("") }
     var selectedEntityId by remember { mutableStateOf("") }
+    var supersedeDecisionId by remember { mutableStateOf("") }
     var reviewNote by remember { mutableStateOf("") }
     val observationEdits = remember { mutableStateMapOf<String, String>() }
     val decisionNotes = remember { mutableStateMapOf<String, String>() }
