@@ -53,16 +53,6 @@ private fun nullableMemoryValue(value: String): Any =
 fun ExecutiveMemoryWorkspace(backend: WorkspaceBackend) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val saveMemoryExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) {
-            runCatching {
-                context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
-                    writer.write(exportResult)
-                } ?: error("Could not open the selected file destination.")
-            }.onSuccess { notice = "Memory export saved." }
-                .onFailure { error = it.localizedMessage ?: "Memory export could not be saved." }
-        }
-    }
     var tab by remember { mutableStateOf("overview") }
     var loading by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf("") }
@@ -92,6 +82,17 @@ fun ExecutiveMemoryWorkspace(backend: WorkspaceBackend) {
     var searchResults by remember { mutableStateOf(JSONObject()) }
     var prepResult by remember { mutableStateOf(JSONObject()) }
     var exportResult by remember { mutableStateOf("") }
+
+    val saveMemoryExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
+                    writer.write(exportResult)
+                } ?: error("Could not open the selected file destination.")
+            }.onSuccess { notice = "Memory export saved." }
+                .onFailure { error = it.localizedMessage ?: "Memory export could not be saved." }
+        }
+    }
 
     var searchQuery by remember { mutableStateOf("") }
     var entityName by remember { mutableStateOf("") }
