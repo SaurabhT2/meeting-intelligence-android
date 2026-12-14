@@ -78,6 +78,7 @@ internal fun ActionsTabContent(vm: MeetingViewModel) {
                     snapshot.pendingApprovals.forEach { approval ->
                         ApprovalCard(
                             approval = approval,
+                            busy = vm.workflowMutationBusy,
                             onApprove = { vm.decideApproval(approval, true, null) },
                             onReject = { rejecting = approval }
                         )
@@ -98,6 +99,7 @@ internal fun ActionsTabContent(vm: MeetingViewModel) {
                     highlights.forEach { action ->
                         ActionCard(
                             action = action,
+                            mutationBusy = vm.workflowMutationBusy,
                             onHistory = { vm.openWorkflowHistory(action) },
                             onRollback = { rollingBack = action }
                         )
@@ -144,6 +146,7 @@ internal fun ActionsTabContent(vm: MeetingViewModel) {
             hint = "Reason (optional)",
             confirmLabel = "Reject",
             minLength = 0,
+            busy = vm.workflowMutationBusy,
             onDismiss = { rejecting = null },
             onConfirm = { reason ->
                 vm.decideApproval(approval, false, reason)
@@ -157,6 +160,7 @@ internal fun ActionsTabContent(vm: MeetingViewModel) {
             hint = "Why should this be undone? (required)",
             confirmLabel = "Propose",
             minLength = Phase5Rules.MIN_REASON_LENGTH,
+            busy = vm.workflowMutationBusy,
             onDismiss = { rollingBack = null },
             onConfirm = { reason ->
                 vm.proposeRollback(action, reason)
@@ -215,6 +219,7 @@ private fun WorkflowContent(vm: MeetingViewModel) {
                 items(data.pendingApprovals, key = { it.id }) { approval ->
                     ApprovalCard(
                         approval = approval,
+                        busy = vm.workflowMutationBusy,
                         onApprove = { vm.decideApproval(approval, true, null) },
                         onReject = { rejecting = approval }
                     )
@@ -228,6 +233,7 @@ private fun WorkflowContent(vm: MeetingViewModel) {
             items(data.workflowActions, key = { it.id }) { action ->
                 ActionCard(
                     action = action,
+                    mutationBusy = vm.workflowMutationBusy,
                     onHistory = { vm.openWorkflowHistory(action) },
                     onRollback = { rollingBack = action }
                 )
@@ -311,7 +317,12 @@ private fun SummaryCard(summary: MyActionsSummary) {
 }
 
 @Composable
-private fun ApprovalCard(approval: WorkflowApprovalRow, onApprove: () -> Unit, onReject: () -> Unit) {
+private fun ApprovalCard(
+    approval: WorkflowApprovalRow,
+    busy: Boolean,
+    onApprove: () -> Unit,
+    onReject: () -> Unit
+) {
     val canDecide = Phase5Rules.canDecide(approval, Instant.now().toString())
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -328,8 +339,8 @@ private fun ApprovalCard(approval: WorkflowApprovalRow, onApprove: () -> Unit, o
             approval.expiresAt?.let { Text("Expires $it", style = MaterialTheme.typography.bodySmall) }
             if (canDecide) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = onApprove) { Text("Approve") }
-                    OutlinedButton(onClick = onReject) { Text("Reject") }
+                    Button(onClick = onApprove, enabled = !busy) { Text("Approve") }
+                    OutlinedButton(onClick = onReject, enabled = !busy) { Text("Reject") }
                 }
             } else {
                 Text("This approval has expired.", color = MaterialTheme.colorScheme.error)
@@ -339,7 +350,12 @@ private fun ApprovalCard(approval: WorkflowApprovalRow, onApprove: () -> Unit, o
 }
 
 @Composable
-private fun ActionCard(action: WorkflowActionRow, onHistory: () -> Unit, onRollback: () -> Unit) {
+private fun ActionCard(
+    action: WorkflowActionRow,
+    mutationBusy: Boolean,
+    onHistory: () -> Unit,
+    onRollback: () -> Unit
+) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(action.summary, style = MaterialTheme.typography.titleSmall)
@@ -359,9 +375,9 @@ private fun ActionCard(action: WorkflowActionRow, onHistory: () -> Unit, onRollb
                 Text("Internal draft retained in audit history; no external message was sent.", style = MaterialTheme.typography.labelSmall)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onHistory) { Text("History") }
+                TextButton(onClick = onHistory, enabled = !mutationBusy) { Text("History") }
                 if (Phase5Rules.canProposeRollback(action)) {
-                    TextButton(onClick = onRollback) { Text("Propose rollback") }
+                    TextButton(onClick = onRollback, enabled = !mutationBusy) { Text("Propose rollback") }
                 }
             }
         }
@@ -374,6 +390,7 @@ private fun ReasonDialog(
     hint: String,
     confirmLabel: String,
     minLength: Int,
+    busy: Boolean = false,
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit
 ) {
@@ -390,8 +407,12 @@ private fun ReasonDialog(
                 modifier = Modifier.fillMaxWidth()
             )
         },
-        confirmButton = { TextButton(onClick = { onConfirm(reason) }, enabled = valid) { Text(confirmLabel) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        confirmButton = {
+            TextButton(onClick = { onConfirm(reason) }, enabled = valid && !busy) {
+                Text(if (busy) "Working…" else confirmLabel)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") } }
     )
 }
 
