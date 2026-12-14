@@ -1534,6 +1534,26 @@ class WorkspaceBackend(context: Context) : OfflineTranscriptSyncBackend {
         return JSONObject(response).toExecutiveMemoryBriefing()
     }
 
+    /**
+     * Authenticated pass-through for the complete Executive Memory API surface.
+     * Restrict paths to the memory namespace; the API remains the sole owner of memory logic.
+     */
+    suspend fun memoryRequest(
+        path: String,
+        method: String = "GET",
+        body: JSONObject? = null
+    ): String {
+        require(path.startsWith("/api/v1/memory")) { "Memory requests must stay within the memory API." }
+        return authed { token ->
+            requestText(
+                method,
+                WorkspaceConfig.API_BASE_URL + path,
+                bearerToken = token,
+                body = body?.toString()
+            )
+        }
+    }
+
     /** Loads owner-scoped account or project entities for explicit location association. */
     suspend fun loadMemoryEntities(entityType: String): JSONArray = withContext(Dispatchers.IO) {
         require(entityType in setOf("account", "project")) { "Choose an account or project." }
