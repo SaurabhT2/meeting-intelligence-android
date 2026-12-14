@@ -2327,6 +2327,12 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
     private fun rollbackNonce(actionId: String): String =
         rollbackNonces.getOrPut(actionId) { java.util.UUID.randomUUID().toString().take(12) }
 
+    fun markNotificationRead(notification: AppNotification) =
+        workflowCall("Unable to mark this notification as read.") {
+            backend.setNotificationStatus(notification.id, "read")
+            notifications = notifications.filterNot { it.id == notification.id }
+        }
+
     fun dismissNotification(notification: AppNotification) =
         workflowCall("Unable to dismiss this notification.") {
             backend.setNotificationStatus(notification.id, "dismissed")
