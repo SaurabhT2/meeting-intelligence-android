@@ -248,6 +248,9 @@ fun ExecutiveMemoryWorkspace(backend: WorkspaceBackend) {
                         FilterChip(selected = period == "day", onClick = { period = "day" }, label = { Text("Today") })
                         FilterChip(selected = period == "week", onClick = { period = "week" }, label = { Text("This week") })
                     }
+                    memoryRows(briefing.optJSONArray("open_commitments") ?: JSONArray()).take(6).forEach { commitment ->
+                        Text("${commitment.memoryText("text")} · ${commitment.memoryText("assignee", "Unassigned")} · ${commitment.memoryText("due_date", "No due date")}")
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         MemoryMetric("Open", summary.optInt("open_commitments").toString(), Modifier.weight(1f))
                         MemoryMetric("Overdue", summary.optInt("overdue_commitments").toString(), Modifier.weight(1f))
@@ -294,7 +297,10 @@ fun ExecutiveMemoryWorkspace(backend: WorkspaceBackend) {
                     Text("${decision.memoryText("title")} · ${decision.memoryText("status")} · revision ${decision.optInt("current_revision", 1)}", fontWeight = FontWeight.SemiBold)
                     Text(decision.memoryText("decision_text"), style = MaterialTheme.typography.bodySmall)
                     Text("Meeting ${decision.memoryText("source_meeting_id")} · Evidence ${decision.optDouble("evidence_start_seconds", -1.0)} sec")
-                    if (decision.memoryText("entity_id", "") != "") Text("Linked entity: ${decision.memoryText("entity_id")}")
+                    if (decision.memoryText("entity_id", "") != "") Text("Linked entity: ${activeEntities.find { it.memoryText("id") == decision.memoryText("entity_id") }?.memoryText("canonical_name") ?: decision.memoryText("entity_id")}")
+                    memoryRows(decisionLinks).filter { it.memoryText("newer_decision_id") == id || it.memoryText("superseded_decision_id") == id }.forEach { link ->
+                        Text("Decision history: ${link.memoryText("change_note")}")
+                    }
                     Text("Link to an entity")
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         activeEntities.forEach { entity -> FilterChip(selected = selectedEntityId == entity.memoryText("id"), onClick = { selectedEntityId = entity.memoryText("id") }, label = { Text(entity.memoryText("canonical_name")) }) }
@@ -403,10 +409,14 @@ fun ExecutiveMemoryWorkspace(backend: WorkspaceBackend) {
                     listOf("low", "medium", "high").forEach { severity -> FilterChip(selected = riskSeverity == severity, onClick = { riskSeverity = severity }, label = { Text(severity) }) }
                 }
                 riskRows.forEach { item ->
-                    val sourceKey = "${item.memoryText("risk_type")}:${item.memoryText("subject_type", "workspace")}:${item.memoryText("subject_id", "workspace")}"
-                    Text("${item.memoryText("severity")} · ${item.memoryText("title")}", fontWeight = FontWeight.SemiBold)
+                    val meetingIds = item.optJSONArray("meeting_ids") ?: JSONArray()
+                    val meetingKey = (0 until meetingIds.length()).joinToString(",") { meetingIds.optString(it) }
+                    val sourceKey = "${item.memoryText("risk_type")}:${item.memoryText("subject_type", "workspace")}:${item.memoryText("subject_id", meetingKey)}"
+                    val existingReview = memoryRows(riskReviews).firstOrNull { it.memoryText("source_key") == sourceKey }
+                    Text("${item.memoryText("severity")} · ${item.memoryText("title")} · ${existingReview?.memoryText("state", "open") ?: "open"}", fontWeight = FontWeight.SemiBold)
                     Text(item.memoryText("detail"))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Evidence: ${item.optJSONObject("evidence")?.toString(2) ?: "Unavailable"}", style = MaterialTheme.typography.bodySmall)
+                    if (existingReview == null) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedButton(onClick = { scope.launch { mutate("/api/v1/memory/risk-reviews", "POST", JSONObject().put("source_key", sourceKey).put("risk_type", item.memoryText("risk_type")).put("state", "resolved").put("note", JSONObject.NULL), "Risk marked resolved. Source records unchanged.") } }, enabled = busy.isBlank()) { Text("Resolved") }
                         OutlinedButton(onClick = { scope.launch { mutate("/api/v1/memory/risk-reviews", "POST", JSONObject().put("source_key", sourceKey).put("risk_type", item.memoryText("risk_type")).put("state", "dismissed").put("note", JSONObject.NULL), "Risk dismissed.") } }, enabled = busy.isBlank()) { Text("Dismiss") }
                     }
@@ -422,6 +432,9 @@ fun ExecutiveMemoryWorkspace(backend: WorkspaceBackend) {
                     Text(item.memoryText("title"))
                     Text(item.memoryText("rationale"))
                     Text("Source ${item.memoryText("subject_type")} · ${item.memoryText("subject_id")}")
+                    if (item.memoryText("suggested_recipient", "") .isNotBlank()) Text("Suggested recipient: ${item.memoryText("suggested_recipient")}")
+                    if (item.memoryText("suggested_message", "").isNotBlank()) Text("Suggested message (not sent): ${item.memoryText("suggested_message")}")
+                    Text("Evidence: ${item.optJSONObject("evidence")?.toString(2) ?: "Unavailable"}", style = MaterialTheme.typography.bodySmall)
                     val nextStates = when (item.memoryText("state")) {
                         "suggested" -> listOf("accepted", "dismissed")
                         "accepted" -> listOf("dismissed", "resolved")
