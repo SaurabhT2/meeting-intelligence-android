@@ -222,7 +222,7 @@ internal fun MeetingWorkspaceScreen(
             )
         },
         bottomBar = {
-            WorkspaceCommandBar { selected, actionPanel ->
+            WorkspaceCommandBar(backend = WorkspaceServices.from(context).backend) { selected, actionPanel ->
                 vm.tab = selected
                 if (actionPanel != null) vm.actionsPanel = actionPanel
                 when (selected) {
