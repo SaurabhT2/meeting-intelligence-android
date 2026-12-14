@@ -198,6 +198,8 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         private set
     var workflowError by mutableStateOf("")
         private set
+    var workflowMutationBusy by mutableStateOf(false)
+        private set
     var workflowNotice by mutableStateOf("")
         private set
     var workflowHistory by mutableStateOf<WorkflowHistory?>(null)
@@ -2309,12 +2311,24 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         }
     }
 
-    fun decideApproval(approval: WorkflowApprovalRow, approve: Boolean, reason: String?) =
-        workflowCall("Unable to record your decision.") {
-            backend.decideWorkflowApproval(approval.id, approve, reason)
-            workflowNotice = if (approve) "Approved. The action is queued." else "Rejected. Nothing will run."
-            workflowSnapshot = backend.loadMyActions()
+    fun decideApproval(approval: WorkflowApprovalRow, approve: Boolean, reason: String?) {
+        if (workflowMutationBusy || !Phase5Rules.canDecide(approval, Instant.now().toString())) return
+        viewModelScope.launch {
+            workflowMutationBusy = true
+            workflowError = ""
+            try {
+                backend.decideWorkflowApproval(approval.id, approve, reason)
+                workflowNotice = if (approve) "Approved. The action is queued." else "Rejected. Nothing will run."
+                workflowSnapshot = backend.loadMyActions()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                workflowError = describe(error, "Unable to record your decision.")
+            } finally {
+                workflowMutationBusy = false
+            }
         }
+    }
 
     fun openWorkflowHistory(action: WorkflowActionRow) = workflowCall("Unable to load history.") {
         val events = backend.loadWorkflowAudit(action.id)
@@ -2327,15 +2341,27 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
     }
 
     fun proposeRollback(action: WorkflowActionRow, reason: String) {
-        if (!Phase5Rules.canProposeRollback(action) || !Phase5Rules.validRollbackReason(reason)) return
-        workflowCall("Unable to propose a rollback.") {
-            // One key per user confirmation: a retry of the same tap cannot create a second proposal.
-            val key = Phase5Rules.rollbackIdempotencyKey(action.id, rollbackNonce(action.id))
-            backend.proposeWorkflowRollback(action.id, reason, key)
-            rollbackNonces.remove(action.id)
-            workflowNotice = "Rollback proposed. It runs only after you approve it."
-            workflowHistory = null
-            workflowSnapshot = backend.loadMyActions()
+        if (workflowMutationBusy || !Phase5Rules.canProposeRollback(action) ||
+            !Phase5Rules.validRollbackReason(reason)
+        ) return
+        viewModelScope.launch {
+            workflowMutationBusy = true
+            workflowError = ""
+            try {
+                // One key per user confirmation: a retry of the same tap reuses this idempotency key.
+                val key = Phase5Rules.rollbackIdempotencyKey(action.id, rollbackNonce(action.id))
+                backend.proposeWorkflowRollback(action.id, reason, key)
+                rollbackNonces.remove(action.id)
+                workflowNotice = "Rollback proposed. It runs only after you approve it."
+                workflowHistory = null
+                workflowSnapshot = backend.loadMyActions()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                workflowError = describe(error, "Unable to propose a rollback.")
+            } finally {
+                workflowMutationBusy = false
+            }
         }
     }
 
