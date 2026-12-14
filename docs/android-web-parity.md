@@ -71,6 +71,9 @@ Compared the Android workspace against the current `meeting-intelligence-web` ma
 
 - Android command-centre navigation now uses the same Workspace / Intelligence / Configuration grouping as Web. Ask and Specialist Agents remain additional Android destinations.
 - Android Privacy Centre now discloses the same external-provider execution limitation as Web, alongside retention, participant-consent and account-wide export/deletion gaps.
+- My Actions now shows the API-owned commitment summary and pending approval queue on the default task view, rather than hiding those dashboard elements behind the workflow sub-panel. Opening Actions and changing task state refreshes the dashboard summary from the shared API.
+- Notification controls now support both Mark read and Dismiss, matching the Web notification actions.
+- Meeting annotations follow the same information architecture as Web: personal meeting notes are in Overview; bookmarks are in Audio; the Actions tab is reserved for confirmed commitments and suggested follow-ups.
 
 ### Explicitly incomplete / acceptance-gated
 
