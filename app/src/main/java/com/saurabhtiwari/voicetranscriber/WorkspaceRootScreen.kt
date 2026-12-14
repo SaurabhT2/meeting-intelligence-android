@@ -319,13 +319,8 @@ internal fun MeetingWorkspaceScreen(
                         canTranscribe = vm.selectedUri != null && !recording.active
                     )
                 }
-                WorkspaceTab.MEMORY -> ExecutiveMemoryContent(
-                    briefing = vm.executiveMemoryBriefing,
-                    loading = vm.memoryLoading,
-                    error = vm.memoryError,
-                    onRefresh = vm::refreshMemory,
-                    onReviewObservation = vm::reviewMemoryObservation,
-                    onUpdateDecision = vm::updateMemoryDecision
+                WorkspaceTab.MEMORY -> ExecutiveMemoryWorkspace(
+                    backend = WorkspaceServices.from(context).backend
                 )
                 WorkspaceTab.LOCATION -> ScrollingTab {
                     LocationIntelligenceCard(availableMeetings = vm.history)
