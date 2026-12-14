@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.AlertDialog
@@ -120,44 +119,46 @@ internal fun WorkspaceCommandBar(
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            androidx.compose.foundation.layout.Box {
-                IconButton(onClick = { expanded = true }) {
-                    Icon(Icons.Default.Menu, contentDescription = "Open workspace navigation", tint = Ink)
-                }
-                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                    destinations.forEach { destination ->
-                        DropdownMenuItem(
-                            text = { Text(destination.label) },
-                            onClick = {
-                                expanded = false
-                                onNavigate(destination.tab, destination.actionPanel)
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = question,
+                    onValueChange = { question = it.take(1000); error = "" },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { submitQuestion() }),
+                    placeholder = { Text("Ask anything about your meetings…") },
+                    leadingIcon = {
+                        androidx.compose.foundation.layout.Box {
+                            IconButton(onClick = { expanded = true }) {
+                                Icon(Icons.Default.Menu, contentDescription = "Open workspace navigation", tint = Ink)
                             }
-                        )
+                            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                destinations.forEach { destination ->
+                                    DropdownMenuItem(
+                                        text = { Text(destination.label) },
+                                        onClick = {
+                                            expanded = false
+                                            onNavigate(destination.tab, destination.actionPanel)
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    trailingIcon = {
+                        IconButton(
+                            onClick = ::submitQuestion,
+                            enabled = question.trim().length >= 3 && !busy
+                        ) {
+                            if (busy) CircularProgressIndicator(modifier = Modifier.padding(2.dp), strokeWidth = 2.dp)
+                            else Icon(Icons.Default.ArrowForward, contentDescription = "Ask")
+                        }
                     }
-                }
+                )
             }
-            OutlinedTextField(
-                value = question,
-                onValueChange = { question = it.take(1000); error = "" },
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-                placeholder = { Text("Ask your workspace…") },
-                leadingIcon = { Icon(Icons.Default.AutoAwesome, contentDescription = null) },
-                trailingIcon = {
-                    IconButton(
-                        onClick = ::submitQuestion,
-                        enabled = question.trim().length >= 3 && !busy
-                    ) {
-                        if (busy) CircularProgressIndicator(modifier = Modifier.padding(2.dp), strokeWidth = 2.dp)
-                        else Icon(Icons.Default.ArrowForward, contentDescription = "Ask")
-                    }
-                }
-            )
-        }
             if (error.isNotBlank()) Text(error, color = androidx.compose.material3.MaterialTheme.colorScheme.error)
         }
     }
