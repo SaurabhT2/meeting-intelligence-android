@@ -232,8 +232,8 @@ private fun buildFollowUpBody(meetingTitle: String, notes: JSONObject, tone: Str
             val heading = section.optString("heading").lowercase()
             val items = section.optJSONArray("items") ?: continue
             val target = when {
-                key.contains("action") || key.contains("next") ||
-                    heading.contains("action") || heading.contains("next") -> actions
+                key.contains("action") || key.contains("next") || key.contains("follow") ||
+                    heading.contains("action") || heading.contains("next") || heading.contains("follow") -> actions
                 key.contains("decision") || heading.contains("decision") -> decisions
                 else -> null
             } ?: continue
@@ -258,7 +258,15 @@ private fun buildFollowUpBody(meetingTitle: String, notes: JSONObject, tone: Str
             for (index in 0 until items.length()) {
                 val item = items.optJSONObject(index) ?: continue
                 val text = item.optString("text").trim()
-                if (text.isNotEmpty()) actions += text
+                if (text.isNotEmpty()) {
+                    val owner = item.optString("owner").takeIf { it.isNotBlank() }
+                    val due = item.optString("due_date").takeIf { it.isNotBlank() }
+                    actions += buildString {
+                        append(text)
+                        owner?.let { append(" — Owner: ").append(it) }
+                        due?.let { append(" — Due: ").append(it) }
+                    }
+                }
             }
         }
     }
