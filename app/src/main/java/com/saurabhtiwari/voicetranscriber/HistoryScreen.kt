@@ -550,7 +550,8 @@ internal fun HistoryContent(
                             }
                         },
                         showBookmarks = true,
-                        showNotes = false
+                        showNotes = false,
+                        canAddBookmark = tools.player.loaded
                     )
                     if (currentMeeting != null) {
                         OutlinedButton(
