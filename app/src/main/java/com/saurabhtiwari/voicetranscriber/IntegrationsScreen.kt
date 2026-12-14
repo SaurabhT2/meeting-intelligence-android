@@ -64,12 +64,8 @@ internal fun IntegrationsContent(vm: MeetingViewModel) {
     // Web refreshes its provider directory when the browser regains focus after OAuth.
     // Refresh Android's API-owned connection state when returning from the external auth app.
     DisposableEffect(lifecycleOwner) {
-        var hasResumed = false
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                if (hasResumed) vm.refreshIntegrations()
-                hasResumed = true
-            }
+            if (event == Lifecycle.Event.ON_RESUME) vm.refreshIntegrations()
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
