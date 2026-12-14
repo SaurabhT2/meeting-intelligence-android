@@ -144,7 +144,10 @@ private fun WorkflowContent(vm: MeetingViewModel) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(notification.title, style = MaterialTheme.typography.titleSmall)
                         if (notification.body.isNotBlank()) Text(notification.body)
-                        TextButton(onClick = { vm.dismissNotification(notification) }) { Text("Dismiss") }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = { vm.markNotificationRead(notification) }) { Text("Mark read") }
+                            TextButton(onClick = { vm.dismissNotification(notification) }) { Text("Dismiss") }
+                        }
                     }
                 }
             }
