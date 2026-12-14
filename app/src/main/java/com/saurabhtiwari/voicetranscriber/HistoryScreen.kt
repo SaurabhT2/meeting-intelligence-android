@@ -279,6 +279,16 @@ internal fun HistoryContent(
                         editableText = currentMeeting.transcript,
                         isLocalOnly = false
                     )
+                    MeetingAnnotations(
+                        marks = emptyList(),
+                        notes = tools.humanNotes,
+                        onAddBookmark = {},
+                        onDeleteBookmark = {},
+                        onAddHumanNote = tools.onAddHumanNote,
+                        onPlayFrom = tools.onPlayFrom,
+                        showBookmarks = false,
+                        showNotes = true
+                    )
                     MeetingOrganization(
                         folders = tools.meetingFolders,
                         tags = tools.availableTags,
@@ -497,14 +507,6 @@ internal fun HistoryContent(
                             }
                         }
                     }
-                    MeetingAnnotations(
-                        marks = tools.meetingMarks,
-                        notes = tools.humanNotes,
-                        onAddBookmark = tools.onAddBookmark,
-                        onDeleteBookmark = tools.onDeleteBookmark,
-                        onAddHumanNote = tools.onAddHumanNote,
-                        onPlayFrom = tools.onPlayFrom
-                    )
                         }
                         3 -> {
                     MeetingTranscriptView(currentMeeting, tools)
@@ -529,6 +531,16 @@ internal fun HistoryContent(
                         tools.onSaveNamedClip,
                         tools.onDeleteNamedClip,
                         tools.onShareNamedClip
+                    )
+                    MeetingAnnotations(
+                        marks = tools.meetingMarks,
+                        notes = emptyList(),
+                        onAddBookmark = tools.onAddBookmark,
+                        onDeleteBookmark = tools.onDeleteBookmark,
+                        onAddHumanNote = {},
+                        onPlayFrom = tools.onPlayFrom,
+                        showBookmarks = true,
+                        showNotes = false
                     )
                     if (currentMeeting != null) {
                         OutlinedButton(
