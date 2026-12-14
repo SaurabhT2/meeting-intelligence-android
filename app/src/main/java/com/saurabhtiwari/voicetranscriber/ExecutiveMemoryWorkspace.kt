@@ -295,8 +295,11 @@ fun ExecutiveMemoryWorkspace(backend: WorkspaceBackend) {
                     Text(decision.memoryText("decision_text"), style = MaterialTheme.typography.bodySmall)
                     Text("Meeting ${decision.memoryText("source_meeting_id")} · Evidence ${decision.optDouble("evidence_start_seconds", -1.0)} sec")
                     if (decision.memoryText("entity_id", "") != "") Text("Linked entity: ${decision.memoryText("entity_id")}")
+                    Text("Link to an entity")
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        activeEntities.forEach { entity -> FilterChip(selected = selectedEntityId == entity.memoryText("id"), onClick = { selectedEntityId = entity.memoryText("id") }, label = { Text(entity.memoryText("canonical_name")) }) }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedButton(onClick = { selectedEntityId = activeEntities.firstOrNull()?.memoryText("id") ?: "" }) { Text("Choose entity") }
                         OutlinedButton(onClick = {
                             scope.launch {
                                 if (selectedEntityId.isNotBlank()) mutate("/api/v1/memory/decisions/$id/revisions", "POST",
@@ -312,6 +315,20 @@ fun ExecutiveMemoryWorkspace(backend: WorkspaceBackend) {
                             OutlinedButton(onClick = { scope.launch { mutate("/api/v1/memory/decisions/$id/revisions", "POST", JSONObject().put("expected_revision", decision.optInt("current_revision", 1)).put("status", "rejected").put("change_note", decisionNotes[id] ?: "Rejected on Android."), "Decision rejected.") } }, enabled = busy.isBlank()) { Text("Reject") }
                         }
                     } else if (decision.memoryText("status") == "accepted") {
+                        val previous = decisionRows.firstOrNull { it.memoryText("id") == supersedeDecisionId && it.memoryText("id") != id && it.memoryText("status") in listOf("accepted", "implemented") }
+                        Text("Supersede an earlier decision")
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            decisionRows.filter { it.memoryText("id") != id && it.memoryText("status") in listOf("accepted", "implemented") }.forEach { candidate ->
+                                FilterChip(selected = supersedeDecisionId == candidate.memoryText("id"), onClick = { supersedeDecisionId = candidate.memoryText("id") }, label = { Text(candidate.memoryText("title")) })
+                            }
+                        }
+                        OutlinedButton(onClick = {
+                            scope.launch {
+                                if (previous != null) mutate("/api/v1/memory/decisions/$id/supersede", "POST",
+                                    JSONObject().put("previous_decision_id", previous.memoryText("id")).put("expected_revision", previous.optInt("current_revision", 1)).put("change_note", decisionNotes[id] ?: "Superseded from Android."),
+                                    "Previous decision superseded and linked.")
+                            }
+                        }, enabled = previous != null && busy.isBlank()) { Text("Supersede selected decision") }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Button(onClick = { scope.launch { mutate("/api/v1/memory/decisions/$id/revisions", "POST", JSONObject().put("expected_revision", decision.optInt("current_revision", 1)).put("status", "implemented").put("change_note", "Marked implemented on Android."), "Decision marked implemented.") } }, enabled = busy.isBlank()) { Text("Implemented") }
                             OutlinedButton(onClick = { scope.launch { mutate("/api/v1/memory/decisions/$id/revisions", "POST", JSONObject().put("expected_revision", decision.optInt("current_revision", 1)).put("status", "reversed").put("change_note", "Reversed on Android."), "Decision reversed.") } }, enabled = busy.isBlank()) { Text("Reverse") }
@@ -419,13 +436,18 @@ fun ExecutiveMemoryWorkspace(backend: WorkspaceBackend) {
                 }
             }
             "observations" -> MemoryPanel("Memory review · ${observationRows.size} awaiting review") {
+                Text("Optional entity association. Select an entity before confirming or correcting an observation.")
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FilterChip(selected = selectedEntityId.isBlank(), onClick = { selectedEntityId = "" }, label = { Text("No entity") })
+                    activeEntities.forEach { entity -> FilterChip(selected = selectedEntityId == entity.memoryText("id"), onClick = { selectedEntityId = entity.memoryText("id") }, label = { Text(entity.memoryText("canonical_name")) }) }
+                }
                 observationRows.forEach { item ->
                     val id = item.memoryText("id")
                     OutlinedTextField(value = observationEdits[id] ?: item.memoryText("content", ""), onValueChange = { observationEdits[id] = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Observation") }, minLines = 2)
                     Text("${item.memoryText("observation_type")} · Meeting ${item.memoryText("source_meeting_id")} · Evidence ${item.optDouble("evidence_start_seconds", -1.0)} sec")
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Button(onClick = { scope.launch { mutate("/api/v1/memory/observations/$id/review", "PATCH", JSONObject().put("review_state", "confirmed"), "Observation confirmed.") } }, enabled = busy.isBlank()) { Text("Confirm") }
-                        OutlinedButton(onClick = { scope.launch { mutate("/api/v1/memory/observations/$id/review", "PATCH", JSONObject().put("review_state", "corrected").put("content", observationEdits[id] ?: item.memoryText("content")), "Observation correction saved.") } }, enabled = busy.isBlank()) { Text("Save correction") }
+                        Button(onClick = { scope.launch { mutate("/api/v1/memory/observations/$id/review", "PATCH", JSONObject().put("review_state", "confirmed").put("entity_id", nullableMemoryValue(selectedEntityId)).put("clear_entity", selectedEntityId.isBlank()), "Observation confirmed.") } }, enabled = busy.isBlank()) { Text("Confirm") }
+                        OutlinedButton(onClick = { scope.launch { mutate("/api/v1/memory/observations/$id/review", "PATCH", JSONObject().put("review_state", "corrected").put("content", observationEdits[id] ?: item.memoryText("content")).put("entity_id", nullableMemoryValue(selectedEntityId)).put("clear_entity", selectedEntityId.isBlank()), "Observation correction saved.") } }, enabled = busy.isBlank()) { Text("Save correction") }
                         OutlinedButton(onClick = { scope.launch { mutate("/api/v1/memory/observations/$id/review", "PATCH", JSONObject().put("review_state", "rejected"), "Observation rejected.") } }, enabled = busy.isBlank()) { Text("Reject") }
                         OutlinedButton(onClick = { scope.launch { mutate("/api/v1/memory/observations/$id", "DELETE", message = "Observation deleted.") } }, enabled = busy.isBlank()) { Text("Delete") }
                     }
