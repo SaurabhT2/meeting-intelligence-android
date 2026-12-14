@@ -44,6 +44,9 @@ private fun memoryRows(value: JSONArray): List<JSONObject> =
 private fun JSONObject.memoryText(key: String, fallback: String = "—"): String =
     optString(key).takeIf { it.isNotBlank() && it != "null" } ?: fallback
 
+private fun nullableMemoryValue(value: String): Any =
+    value.trim().takeIf { it.isNotBlank() } ?: JSONObject.NULL
+
 @Composable
 fun ExecutiveMemoryWorkspace(backend: WorkspaceBackend) {
     val context = LocalContext.current
@@ -327,7 +330,7 @@ fun ExecutiveMemoryWorkspace(backend: WorkspaceBackend) {
                 OutlinedTextField(value = priorityEntityId, onValueChange = { priorityEntityId = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Linked entity ID (optional)") })
                 Button(onClick = {
                     scope.launch {
-                        mutate("/api/v1/memory/priorities", "POST", JSONObject().put("title", priorityTitle.trim()).put("description", priorityDescription.trim().ifBlank { JSONObject.NULL }).put("target_date", priorityTargetDate.ifBlank { JSONObject.NULL }).put("entity_id", priorityEntityId.ifBlank { JSONObject.NULL }), "Strategic priority created.")
+                        mutate("/api/v1/memory/priorities", "POST", JSONObject().put("title", priorityTitle.trim()).put("description", nullableMemoryValue(priorityDescription)).put("target_date", nullableMemoryValue(priorityTargetDate)).put("entity_id", nullableMemoryValue(priorityEntityId)), "Strategic priority created.")
                         priorityTitle = ""; priorityDescription = ""; priorityTargetDate = ""; priorityEntityId = ""
                     }
                 }, enabled = priorityTitle.isNotBlank() && busy.isBlank()) { Text("Create priority") }
