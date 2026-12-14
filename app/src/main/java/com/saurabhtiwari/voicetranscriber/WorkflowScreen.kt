@@ -128,6 +128,7 @@ internal fun ActionsTabContent(vm: MeetingViewModel) {
                 actions = vm.actionItems,
                 meetings = vm.history,
                 loading = vm.actionsLoading,
+                mutationBusy = vm.actionsMutationBusy,
                 error = vm.actionsError,
                 onRefresh = { vm.refreshActions(); vm.refreshWorkflow() },
                 onCreate = vm::createActionItem,
