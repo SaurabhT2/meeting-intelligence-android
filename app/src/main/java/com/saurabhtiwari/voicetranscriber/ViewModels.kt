@@ -169,7 +169,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         private set
     var actionsError by mutableStateOf("")
         private set
-    var actionsMutationBusy by mutableStateOf(false)
+    var myActionsMutationBusy by mutableStateOf(false)
         private set
 
     var commitments by mutableStateOf(emptyList<WorkspaceCommitment>())
@@ -197,8 +197,6 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
     var workflowLoading by mutableStateOf(false)
         private set
     var workflowError by mutableStateOf("")
-        private set
-    var workflowMutationBusy by mutableStateOf(false)
         private set
     var workflowNotice by mutableStateOf("")
         private set
@@ -2205,9 +2203,9 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         assignee: String?,
         dueDate: String?
     ) {
-        if (actionsMutationBusy) return
+        if (myActionsMutationBusy) return
         viewModelScope.launch {
-            actionsMutationBusy = true
+            myActionsMutationBusy = true
             actionsError = ""
             try {
                 val item = backend.createActionItem(
@@ -2228,15 +2226,15 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
             } catch (error: Exception) {
                 actionsError = describe(error, "Unable to save this action.")
             } finally {
-                actionsMutationBusy = false
+                myActionsMutationBusy = false
             }
         }
     }
 
     fun updateActionStatus(item: WorkspaceActionItem, status: String) {
-        if (actionsMutationBusy) return
+        if (myActionsMutationBusy) return
         viewModelScope.launch {
-            actionsMutationBusy = true
+            myActionsMutationBusy = true
             actionsError = ""
             try {
                 val updated = backend.updateActionStatus(item.id, status)
@@ -2248,15 +2246,15 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
             } catch (error: Exception) {
                 actionsError = describe(error, "Unable to update this action.")
             } finally {
-                actionsMutationBusy = false
+                myActionsMutationBusy = false
             }
         }
     }
 
     fun deleteActionItem(item: WorkspaceActionItem) {
-        if (actionsMutationBusy) return
+        if (myActionsMutationBusy) return
         viewModelScope.launch {
-            actionsMutationBusy = true
+            myActionsMutationBusy = true
             actionsError = ""
             try {
                 backend.deleteActionItem(item.id)
@@ -2268,7 +2266,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
             } catch (error: Exception) {
                 actionsError = describe(error, "Unable to delete this action.")
             } finally {
-                actionsMutationBusy = false
+                myActionsMutationBusy = false
             }
         }
     }
@@ -2312,9 +2310,9 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
     }
 
     fun decideApproval(approval: WorkflowApprovalRow, approve: Boolean, reason: String?) {
-        if (workflowMutationBusy || !Phase5Rules.canDecide(approval, Instant.now().toString())) return
+        if (myActionsMutationBusy || !Phase5Rules.canDecide(approval, Instant.now().toString())) return
         viewModelScope.launch {
-            workflowMutationBusy = true
+            myActionsMutationBusy = true
             workflowError = ""
             try {
                 backend.decideWorkflowApproval(approval.id, approve, reason)
@@ -2325,7 +2323,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
             } catch (error: Exception) {
                 workflowError = describe(error, "Unable to record your decision.")
             } finally {
-                workflowMutationBusy = false
+                myActionsMutationBusy = false
             }
         }
     }
@@ -2341,11 +2339,11 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
     }
 
     fun proposeRollback(action: WorkflowActionRow, reason: String) {
-        if (workflowMutationBusy || !Phase5Rules.canProposeRollback(action) ||
+        if (myActionsMutationBusy || !Phase5Rules.canProposeRollback(action) ||
             !Phase5Rules.validRollbackReason(reason)
         ) return
         viewModelScope.launch {
-            workflowMutationBusy = true
+            myActionsMutationBusy = true
             workflowError = ""
             try {
                 // One key per user confirmation: a retry of the same tap reuses this idempotency key.
@@ -2360,7 +2358,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
             } catch (error: Exception) {
                 workflowError = describe(error, "Unable to propose a rollback.")
             } finally {
-                workflowMutationBusy = false
+                myActionsMutationBusy = false
             }
         }
     }
