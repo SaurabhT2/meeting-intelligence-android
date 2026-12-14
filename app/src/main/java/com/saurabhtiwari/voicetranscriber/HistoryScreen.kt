@@ -285,7 +285,12 @@ internal fun HistoryContent(
                         onAddBookmark = {},
                         onDeleteBookmark = {},
                         onAddHumanNote = tools.onAddHumanNote,
-                        onPlayFrom = tools.onPlayFrom,
+                        onPlayFrom = { seconds ->
+                            if (tools.player.loaded) tools.onPlayFrom(seconds) else {
+                                pendingNoteSeekSeconds = seconds
+                                tools.onPrepareAudioDownload()
+                            }
+                        },
                         showBookmarks = false,
                         showNotes = true
                     )
@@ -538,7 +543,12 @@ internal fun HistoryContent(
                         onAddBookmark = tools.onAddBookmark,
                         onDeleteBookmark = tools.onDeleteBookmark,
                         onAddHumanNote = {},
-                        onPlayFrom = tools.onPlayFrom,
+                        onPlayFrom = { seconds ->
+                            if (tools.player.loaded) tools.onPlayFrom(seconds) else {
+                                pendingNoteSeekSeconds = seconds
+                                tools.onPrepareAudioDownload()
+                            }
+                        },
                         showBookmarks = true,
                         showNotes = false
                     )
