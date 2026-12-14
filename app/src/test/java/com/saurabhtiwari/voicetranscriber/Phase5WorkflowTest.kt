@@ -85,15 +85,19 @@ class Phase5WorkflowTest {
     }
 
     @Test
-    fun rollbackOnlyForSucceededNonCompensationActions() {
-        fun action(status: String, type: String) = WorkflowActionRow(
-            "a", type, "email", status, true, null, null, "s", "2026-11-29T00:00:00Z"
-        )
-        assertTrue(Phase5Rules.canProposeRollback(action("succeeded", "send_email")))
-        assertFalse(Phase5Rules.canProposeRollback(action("failed", "send_email")))
-        assertFalse(Phase5Rules.canProposeRollback(action("rolled_back", "send_email")))
-        assertFalse(Phase5Rules.canProposeRollback(action("pending_approval", "send_email")))
-        assertFalse(Phase5Rules.canProposeRollback(action("succeeded", "compensate_send_email")))
+    fun rollbackIsOfferedOnlyForUncompensatedInternalFollowUpDrafts() {
+        fun action(status: String, type: String, destination: String = "internal", compensationId: String? = null) =
+            WorkflowActionRow(
+                "a", type, destination, status, true, null, null, "s", "2026-11-29T00:00:00Z",
+                compensationActionId = compensationId
+            )
+        assertTrue(Phase5Rules.canProposeRollback(action("succeeded", "prepare_follow_up_draft")))
+        assertFalse(Phase5Rules.canProposeRollback(action("succeeded", "send_email", "email")))
+        assertFalse(Phase5Rules.canProposeRollback(action("succeeded", "prepare_follow_up_draft", "email")))
+        assertFalse(Phase5Rules.canProposeRollback(action("succeeded", "prepare_follow_up_draft", compensationId = "c1")))
+        assertFalse(Phase5Rules.canProposeRollback(action("failed", "prepare_follow_up_draft")))
+        assertFalse(Phase5Rules.canProposeRollback(action("rolled_back", "prepare_follow_up_draft")))
+        assertFalse(Phase5Rules.canProposeRollback(action("pending_approval", "prepare_follow_up_draft")))
     }
 
     @Test
