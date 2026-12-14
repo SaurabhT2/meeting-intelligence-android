@@ -2,6 +2,7 @@ package com.saurabhtiwari.voicetranscriber
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.OffsetDateTime
 import java.util.Locale
 
 /**
@@ -257,8 +258,13 @@ internal object Phase5Rules {
     fun canDecide(approval: WorkflowApprovalRow, nowIso: String): Boolean {
         if (approval.status != "pending") return false
         val expires = approval.expiresAt ?: return true
-        // ISO-8601 UTC timestamps compare correctly as strings; the server is the final judge.
-        return expires.take(19) > nowIso.take(19)
+        // Compare instants, not timestamp strings: offsets and fractional seconds can change
+        // lexical ordering even when they represent the same (or an earlier) instant.
+        val expiryInstant = runCatching { OffsetDateTime.parse(expires).toInstant() }.getOrNull()
+            ?: return false
+        val nowInstant = runCatching { OffsetDateTime.parse(nowIso).toInstant() }.getOrNull()
+            ?: return false
+        return expiryInstant.isAfter(nowInstant)
     }
 
     /** Reason is required by the API for rollbacks (3..2000 characters after trimming). */
