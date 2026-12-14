@@ -169,6 +169,8 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         private set
     var actionsError by mutableStateOf("")
         private set
+    var actionsMutationBusy by mutableStateOf(false)
+        private set
 
     var commitments by mutableStateOf(emptyList<WorkspaceCommitment>())
         private set
@@ -2201,7 +2203,9 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         assignee: String?,
         dueDate: String?
     ) {
+        if (actionsMutationBusy) return
         viewModelScope.launch {
+            actionsMutationBusy = true
             actionsError = ""
             try {
                 val item = backend.createActionItem(
@@ -2221,12 +2225,16 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                 throw cancelled
             } catch (error: Exception) {
                 actionsError = describe(error, "Unable to save this action.")
+            } finally {
+                actionsMutationBusy = false
             }
         }
     }
 
     fun updateActionStatus(item: WorkspaceActionItem, status: String) {
+        if (actionsMutationBusy) return
         viewModelScope.launch {
+            actionsMutationBusy = true
             actionsError = ""
             try {
                 val updated = backend.updateActionStatus(item.id, status)
@@ -2237,12 +2245,16 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                 throw cancelled
             } catch (error: Exception) {
                 actionsError = describe(error, "Unable to update this action.")
+            } finally {
+                actionsMutationBusy = false
             }
         }
     }
 
     fun deleteActionItem(item: WorkspaceActionItem) {
+        if (actionsMutationBusy) return
         viewModelScope.launch {
+            actionsMutationBusy = true
             actionsError = ""
             try {
                 backend.deleteActionItem(item.id)
@@ -2253,6 +2265,8 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                 throw cancelled
             } catch (error: Exception) {
                 actionsError = describe(error, "Unable to delete this action.")
+            } finally {
+                actionsMutationBusy = false
             }
         }
     }
