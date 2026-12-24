@@ -540,6 +540,7 @@ internal fun HistoryContent(
                         tools.onDeleteNamedClip,
                         tools.onShareNamedClip
                     )
+                    if (currentMeeting != null) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Photos attached to this meeting", style = MaterialTheme.typography.titleSmall)
                         OutlinedButton(
@@ -575,6 +576,7 @@ internal fun HistoryContent(
                                 }
                             }
                         }
+                    }
                     }
                     MeetingAnnotations(
                         marks = tools.meetingMarks,
