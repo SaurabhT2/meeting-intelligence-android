@@ -571,7 +571,7 @@ internal fun HistoryContent(
                                     TextButton(
                                         onClick = { tools.onDeletePhoto(photo.id) },
                                         enabled = !tools.photoAttachmentBusy
-                                    ) { Text("Delete", color = DangerRed) }
+                                    ) { Text("Delete", color = MaterialTheme.colorScheme.error) }
                                 }
                             }
                         }
