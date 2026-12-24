@@ -36,6 +36,16 @@ data class AudioClip(val id: String, val label: String, val startMs: Int, val en
     val durationMs: Int get() = endMs - startMs
 }
 
+/** Private photo attached to a synced meeting (P2-39). */
+data class PhotoAttachment(
+    val id: String,
+    val filename: String,
+    val contentType: String,
+    val sizeBytes: Long,
+    val status: String,
+    val downloadUrl: String?
+)
+
 /** Edits for one recording, stored beside it as a small JSON sidecar. */
 data class AudioEdits(val trim: TrimSpec? = null, val clips: List<AudioClip> = emptyList()) {
     fun withClip(clip: AudioClip): AudioEdits = copy(clips = (clips.filterNot { it.id == clip.id } + clip).sortedBy { it.startMs })
