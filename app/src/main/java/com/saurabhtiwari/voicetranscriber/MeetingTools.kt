@@ -286,7 +286,12 @@ internal class HistoryTools(
     val shareableAudioClipIds: Set<String> = emptySet(),
     val onSaveNamedClip: (String) -> Unit = {},
     val onDeleteNamedClip: (String) -> Unit = {},
-    val onShareNamedClip: (String) -> Unit = {}
+    val onShareNamedClip: (String) -> Unit = {},
+    val photoAttachments: List<PhotoAttachment> = emptyList(),
+    val photoAttachmentBusy: Boolean = false,
+    val photoAttachmentStatus: String = "",
+    val onUploadPhoto: (Uri) -> Unit = {},
+    val onDeletePhoto: (String) -> Unit = {}
 )
 
 private val DangerRed = Color(0xFFB33C46)
