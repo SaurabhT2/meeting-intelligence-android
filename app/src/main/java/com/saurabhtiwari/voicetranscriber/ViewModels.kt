@@ -1192,13 +1192,13 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         loadNotesTemplates()
         // Match Web: retrieve the API-owned durable intelligence job/artifact; never enqueue from the client.
         loadNotes()
-        loadMeetingPhotoAttachments(meeting.meetingId)
         onDetailChanged(
             AudioKeys.meeting(meeting.meetingId),
             meeting.title,
             extraKeys,
             useLocalSpeakerAliases = false
         )
+        loadMeetingPhotoAttachments(meeting.meetingId)
         loadMeetingAnnotations(meeting.meetingId)
     }
 
