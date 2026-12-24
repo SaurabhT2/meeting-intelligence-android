@@ -158,6 +158,9 @@ internal fun HistoryContent(
     var showFollowUpDraft by remember { mutableStateOf(false) }
     var selectedMeetingDetailTab by remember(currentMeeting?.meetingId) { mutableStateOf(0) }
     var pendingNoteSeekSeconds by remember(currentMeeting?.meetingId) { mutableStateOf<Double?>(null) }
+    val photoPickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) tools.onUploadPhoto(uri)
+    }
     LaunchedEffect(tools.player.loaded, pendingNoteSeekSeconds) {
         val pending = pendingNoteSeekSeconds
         if (tools.player.loaded && pending != null) {
@@ -537,6 +540,42 @@ internal fun HistoryContent(
                         tools.onDeleteNamedClip,
                         tools.onShareNamedClip
                     )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Photos attached to this meeting", style = MaterialTheme.typography.titleSmall)
+                        OutlinedButton(
+                            onClick = { photoPickerLauncher.launch("image/*") },
+                            enabled = !tools.photoAttachmentBusy,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (tools.photoAttachmentBusy) "Uploading photo…" else "Attach photo")
+                        }
+                        if (tools.photoAttachmentStatus.isNotBlank()) {
+                            Text(tools.photoAttachmentStatus, color = Muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (tools.photoAttachments.isEmpty()) {
+                            Text("No photos attached yet.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        } else {
+                            val context = LocalContext.current
+                            tools.photoAttachments.forEach { photo ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(photo.filename, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                                    photo.downloadUrl?.let { url ->
+                                        TextButton(onClick = {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                        }) { Text("Open") }
+                                    }
+                                    TextButton(
+                                        onClick = { tools.onDeletePhoto(photo.id) },
+                                        enabled = !tools.photoAttachmentBusy
+                                    ) { Text("Delete", color = DangerRed) }
+                                }
+                            }
+                        }
+                    }
                     MeetingAnnotations(
                         marks = tools.meetingMarks,
                         notes = emptyList(),
