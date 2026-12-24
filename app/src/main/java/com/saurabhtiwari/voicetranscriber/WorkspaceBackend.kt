@@ -1028,6 +1028,90 @@ class WorkspaceBackend(context: Context) : OfflineTranscriptSyncBackend {
         }
     }
 
+    suspend fun createMeetingPhotoAttachment(
+        meetingId: String,
+        file: File,
+        filename: String,
+        contentType: String
+    ): PhotoAttachment {
+        require(file.isFile && file.length() > 0L) { "The selected photo is empty or unavailable." }
+        require(file.length() <= 10L * 1024L * 1024L) { "Photos must be no larger than 10 MiB." }
+        require(contentType in setOf("image/jpeg", "image/png", "image/webp")) {
+            "Choose a JPEG, PNG or WebP image."
+        }
+        val photoId = UUID.randomUUID().toString().lowercase()
+        val session = authed { token ->
+            requestJson(
+                "POST",
+                WorkspaceConfig.API_BASE_URL + "/api/v1/library/meetings/$meetingId/photos",
+                bearerToken = token,
+                body = JSONObject()
+                    .put("id", photoId)
+                    .put("filename", filename)
+                    .put("content_type", contentType)
+                    .put("size_bytes", file.length())
+            )
+        }
+        try {
+            return authed { token ->
+                uploadSignedFile(
+                    session.getString("upload_url"),
+                    file,
+                    contentType,
+                    token
+                ) { _, _ -> }
+                requestJson(
+                    "POST",
+                    WorkspaceConfig.API_BASE_URL + "/api/v1/library/meetings/$meetingId/photos/$photoId/complete",
+                    bearerToken = token,
+                    body = JSONObject()
+                ).toWorkspacePhotoAttachment()
+            }
+        } catch (error: Exception) {
+            runCatching {
+                authed { token ->
+                    requestText(
+                        "DELETE",
+                        WorkspaceConfig.API_BASE_URL + "/api/v1/library/meetings/$meetingId/photos/$photoId",
+                        bearerToken = token
+                    )
+                }
+            }
+            throw error
+        }
+    }
+
+    suspend fun loadMeetingPhotoAttachments(meetingId: String): List<PhotoAttachment> {
+        val response = authed { token ->
+            requestText(
+                "GET",
+                WorkspaceConfig.API_BASE_URL + "/api/v1/library/meetings/$meetingId/photos",
+                bearerToken = token
+            )
+        }
+        val rows = JSONArray(response.ifBlank { "[]" })
+        return (0 until rows.length()).mapNotNull { rows.optJSONObject(it)?.toWorkspacePhotoAttachment() }
+    }
+
+    suspend fun deleteMeetingPhotoAttachment(meetingId: String, photoId: String) {
+        authed { token ->
+            requestText(
+                "DELETE",
+                WorkspaceConfig.API_BASE_URL + "/api/v1/library/meetings/$meetingId/photos/$photoId",
+                bearerToken = token
+            )
+        }
+    }
+
+    private fun JSONObject.toWorkspacePhotoAttachment() = PhotoAttachment(
+        id = getString("id"),
+        filename = getString("filename"),
+        contentType = getString("content_type"),
+        sizeBytes = optLong("size_bytes"),
+        status = optString("status"),
+        downloadUrl = optString("download_url").takeIf { it.isNotBlank() && it != "null" }
+    )
+
     private fun JSONObject.toWorkspaceAudioClip() = AudioClip(
         id = getString("id"),
         label = getString("label"),
