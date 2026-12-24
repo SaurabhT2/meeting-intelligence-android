@@ -596,6 +596,12 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         private set
     var savedAudioClips by mutableStateOf<List<AudioClip>>(emptyList())
         private set
+    var photoAttachments by mutableStateOf<List<PhotoAttachment>>(emptyList())
+        private set
+    var photoAttachmentBusy by mutableStateOf(false)
+        private set
+    var photoAttachmentStatus by mutableStateOf("")
+        private set
     private var remoteAudioClips: List<AudioClip> = emptyList()
     val shareableAudioClipIds: Set<String> get() = remoteAudioClips.map { it.id }.toSet()
     private var currentAudio: File? = null
@@ -1186,6 +1192,7 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         loadNotesTemplates()
         // Match Web: retrieve the API-owned durable intelligence job/artifact; never enqueue from the client.
         loadNotes()
+        loadMeetingPhotoAttachments(meeting.meetingId)
         onDetailChanged(
             AudioKeys.meeting(meeting.meetingId),
             meeting.title,
@@ -1198,6 +1205,8 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
     private fun showLocal(record: LocalMeetingRecord) {
         currentLocalRecord = record
         currentMeeting = null
+        photoAttachments = emptyList()
+        photoAttachmentStatus = ""
         remoteAudioClips = emptyList()
         savedAudioClips = audioEdits.clips
         meetingMarks = emptyList()
@@ -1225,6 +1234,8 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         remoteAudioClips = emptyList()
         savedAudioClips = emptyList()
         audioClipStatus = ""
+        photoAttachments = emptyList()
+        photoAttachmentStatus = ""
         remoteAudioClips = emptyList()
         savedAudioClips = emptyList()
         viewModelScope.launch {
@@ -1268,6 +1279,8 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         currentAudio = null
         audioEdits = AudioEdits()
         audioClipStatus = ""
+        photoAttachments = emptyList()
+        photoAttachmentStatus = ""
         currentMeeting = null
         currentLocalRecord = null
         meetingNotes = null
@@ -1350,6 +1363,97 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                 audioClipStatus = "Saved locally, but cloud sharing failed: " + (error.message ?: "retry when online")
             } finally {
                 temp.delete()
+            }
+        }
+    }
+
+    private fun loadMeetingPhotoAttachments(meetingId: String) {
+        viewModelScope.launch {
+            try {
+                val photos = backend.loadMeetingPhotoAttachments(meetingId)
+                if (currentMeeting?.meetingId == meetingId) photoAttachments = photos
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (currentMeeting?.meetingId == meetingId) {
+                    photoAttachmentStatus = describe(error, "Attached photos could not be loaded.")
+                }
+            }
+        }
+    }
+
+    fun uploadMeetingPhoto(uri: Uri) {
+        val meetingId = currentMeeting?.meetingId ?: return
+        if (photoAttachmentBusy) return
+        photoAttachmentBusy = true
+        photoAttachmentStatus = "Preparing private photo upload…"
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val temp = File(app.cacheDir, "meeting-photos/photo-${UUID.randomUUID()}.upload")
+            try {
+                val contentType = app.contentResolver.getType(uri)?.lowercase()
+                    ?.takeIf { it in setOf("image/jpeg", "image/png", "image/webp") }
+                    ?: throw IOException("Choose a JPEG, PNG or WebP image.")
+                withContext(Dispatchers.IO) {
+                    temp.parentFile?.mkdirs()
+                    val input = app.contentResolver.openInputStream(uri)
+                        ?: throw IOException("The selected photo could not be opened.")
+                    input.use { source ->
+                        temp.outputStream().use { output ->
+                            val buffer = ByteArray(16 * 1024)
+                            var total = 0L
+                            while (true) {
+                                val count = source.read(buffer)
+                                if (count < 0) break
+                                total += count
+                                if (total > 10L * 1024L * 1024L) {
+                                    throw IOException("Photos must be no larger than 10 MiB.")
+                                }
+                                output.write(buffer, 0, count)
+                            }
+                        }
+                    }
+                    if (temp.length() == 0L) throw IOException("The selected photo is empty.")
+                }
+                val extension = when (contentType) {
+                    "image/png" -> "png"
+                    "image/webp" -> "webp"
+                    else -> "jpg"
+                }
+                backend.createMeetingPhotoAttachment(
+                    meetingId,
+                    temp,
+                    "photo-${UUID.randomUUID()}.$extension",
+                    contentType
+                )
+                photoAttachments = backend.loadMeetingPhotoAttachments(meetingId)
+                photoAttachmentStatus = "Photo attached. Its private preview link expires after 15 minutes."
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                photoAttachmentStatus = describe(error, "The photo could not be attached.")
+            } finally {
+                temp.delete()
+                photoAttachmentBusy = false
+            }
+        }
+    }
+
+    fun deleteMeetingPhotoAttachment(photoId: String) {
+        val meetingId = currentMeeting?.meetingId ?: return
+        if (photoAttachmentBusy) return
+        photoAttachmentBusy = true
+        viewModelScope.launch {
+            try {
+                backend.deleteMeetingPhotoAttachment(meetingId, photoId)
+                photoAttachments = backend.loadMeetingPhotoAttachments(meetingId)
+                photoAttachmentStatus = "Photo deleted from private storage."
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                photoAttachmentStatus = describe(error, "The photo could not be deleted.")
+            } finally {
+                photoAttachmentBusy = false
             }
         }
     }
