@@ -1426,8 +1426,11 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                     "photo-${UUID.randomUUID()}.$extension",
                     contentType
                 )
-                photoAttachments = backend.loadMeetingPhotoAttachments(meetingId)
-                photoAttachmentStatus = "Photo attached. Its private preview link expires after 15 minutes."
+                val refreshed = backend.loadMeetingPhotoAttachments(meetingId)
+                if (currentMeeting?.meetingId == meetingId) {
+                    photoAttachments = refreshed
+                    photoAttachmentStatus = "Photo attached. Its private preview link expires after 15 minutes."
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -1446,8 +1449,11 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         viewModelScope.launch {
             try {
                 backend.deleteMeetingPhotoAttachment(meetingId, photoId)
-                photoAttachments = backend.loadMeetingPhotoAttachments(meetingId)
-                photoAttachmentStatus = "Photo deleted from private storage."
+                val refreshed = backend.loadMeetingPhotoAttachments(meetingId)
+                if (currentMeeting?.meetingId == meetingId) {
+                    photoAttachments = refreshed
+                    photoAttachmentStatus = "Photo deleted from private storage."
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
