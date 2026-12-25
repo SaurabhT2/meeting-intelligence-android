@@ -518,6 +518,7 @@ internal fun HistoryContent(
                         }
                         3 -> {
                     MeetingTranscriptView(currentMeeting, tools)
+                    TranscriptTranslationPanel(currentMeeting)
                     Text(
                         listOfNotNull(currentMeeting.source, currentMeeting.language, currentMeeting.model).joinToString(" · "),
                         color = Muted,
