@@ -126,7 +126,7 @@ internal fun TranscriptTranslationPanel(meeting: MeetingDetail) {
                                     "queued", "processing" -> {
                                         message = "Queued for local inference. Waiting for the Windows Local Agent…"
                                         var latest = created
-                                        repeat(120) {
+                                        for (attempt in 0 until 120) {
                                             delay(2_500)
                                             latest = backend.getTranscriptTranslation(
                                                 meetingId = meeting.meetingId,
@@ -134,7 +134,7 @@ internal fun TranscriptTranslationPanel(meeting: MeetingDetail) {
                                             )
                                             translation = latest
                                             if (latest.status == "succeeded" || latest.status == "failed") {
-                                                return@repeat
+                                                break
                                             }
                                         }
                                         message = when (latest.status) {
