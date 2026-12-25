@@ -235,6 +235,22 @@ internal fun PrivacyCentreContent(vm: MeetingViewModel, onAccountDeleted: () -> 
             "External provider execution remains constrained. Calendar, email, task and CRM provider OAuth and end-to-end execution are not complete. Do not infer that an integration is active from its presence in the interface."
         ))
     }
+    if (showingDeleteConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showingDeleteConfirmation = false },
+            title = { Text("Permanently delete this account?") },
+            text = { Text("This removes your account, database records, private audio and photo files, and stored integration credentials. This action cannot be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showingDeleteConfirmation = false
+                    vm.deleteAccount(onAccountDeleted)
+                }) { Text("Delete account") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showingDeleteConfirmation = false }) { Text("Cancel") }
+            }
+        )
+    }
 }
 
 @Composable
