@@ -14,8 +14,7 @@ data class RecordingItem(
     val transcriptId: String?,
     val errorCode: String? = null,
     val isLocalOnly: Boolean = false,
-    val updatedAt: String? = null,
-    val enforcementEnabled: Boolean = false
+    val updatedAt: String? = null
 ) {
     val progress: TranscriptionProgress
         get() = progressForStatus(status, updatedAt ?: createdAt)
@@ -379,7 +378,8 @@ data class PrivacyRetentionPreferences(
     val audioRetentionDays: Int = 90,
     val transcriptRetentionDays: Int = 90,
     val embeddingRetentionDays: Int = 90,
-    val updatedAt: String? = null
+    val updatedAt: String? = null,
+    val enforcementEnabled: Boolean = false
 )
 
 fun JSONObject.toPrivacyRetentionPreferences() = PrivacyRetentionPreferences(
