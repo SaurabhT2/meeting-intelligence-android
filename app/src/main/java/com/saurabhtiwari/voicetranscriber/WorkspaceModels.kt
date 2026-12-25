@@ -378,12 +378,14 @@ data class PrivacyRetentionPreferences(
     val audioRetentionDays: Int = 90,
     val transcriptRetentionDays: Int = 90,
     val embeddingRetentionDays: Int = 90,
-    val updatedAt: String? = null
+    val updatedAt: String? = null,
+    val enforcementEnabled: Boolean = false
 )
 
 fun JSONObject.toPrivacyRetentionPreferences() = PrivacyRetentionPreferences(
     audioRetentionDays = optInt("audio_retention_days", 90),
     transcriptRetentionDays = optInt("transcript_retention_days", 90),
     embeddingRetentionDays = optInt("embedding_retention_days", 90),
-    updatedAt = optNullableString("updated_at")
+    updatedAt = optNullableString("updated_at"),
+    enforcementEnabled = optBoolean("enforcement_enabled", false)
 )
