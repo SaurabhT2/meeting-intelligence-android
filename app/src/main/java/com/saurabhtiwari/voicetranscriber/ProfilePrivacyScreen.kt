@@ -188,13 +188,50 @@ internal fun PrivacyCentreContent(vm: MeetingViewModel, onAccountDeleted: () -> 
                 )
             }
         }
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Account data", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Export includes owner-scoped records and one-hour download links for private audio and photo files. Download linked files before they expire.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Button(
+                    onClick = {
+                        vm.exportAccountData { export ->
+                            val send = Intent(Intent.ACTION_SEND).apply {
+                                type = "application/json"
+                                putExtra(Intent.EXTRA_TEXT, export)
+                            }
+                            context.startActivity(Intent.createChooser(send, "Share account export"))
+                        }
+                    },
+                    enabled = !vm.accountPrivacyBusy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (vm.accountPrivacyBusy) CircularProgressIndicator()
+                    else Text("Export account data")
+                }
+                Button(
+                    onClick = { showingDeleteConfirmation = true },
+                    enabled = !vm.accountPrivacyBusy,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Permanently delete account") }
+                if (vm.accountPrivacyNotice.isNotBlank()) {
+                    Text(vm.accountPrivacyNotice, color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.bodySmall)
+                }
+                if (vm.accountPrivacyError.isNotBlank()) {
+                    Text(vm.accountPrivacyError, color = MaterialTheme.colorScheme.error)
+                }
+            }
+        }
         PrivacySection("Implemented safeguards", listOf(
             "Owner isolation and private audio storage: owner-scoped API access, row-level security and signed-URL-only audio access.",
             "Approval and audit trail: workflow actions require approval; execution attempts and rollback events are retained in audit history."
         ))
         PrivacySection("Controls not yet available", listOf(
             "Participant consent kit is incomplete. Use the approved participant-consent process for recordings; the in-product consent kit and legal review are not complete.",
-            "Account-wide export and deletion are unavailable. Meeting-level deletion exists, but account-wide export-all and delete-all workflows are not implemented.",
             "External provider execution remains constrained. Calendar, email, task and CRM provider OAuth and end-to-end execution are not complete. Do not infer that an integration is active from its presence in the interface."
         ))
     }
