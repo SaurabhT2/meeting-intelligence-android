@@ -244,6 +244,12 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         private set
     var privacyRetentionNotice by mutableStateOf("")
         private set
+    var accountPrivacyBusy by mutableStateOf(false)
+        private set
+    var accountPrivacyError by mutableStateOf("")
+        private set
+    var accountPrivacyNotice by mutableStateOf("")
+        private set
     var customVocabulary by mutableStateOf("")
         private set
     var profileLoading by mutableStateOf(false)
@@ -330,6 +336,47 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         }
     }
 
+    fun exportAccountData(onExport: (String) -> Unit) {
+        if (accountPrivacyBusy) return
+        viewModelScope.launch {
+            accountPrivacyBusy = true
+            accountPrivacyError = ""
+            accountPrivacyNotice = ""
+            try {
+                val export = backend.exportAccountData()
+                if (export.isBlank()) error("Account export returned no data.")
+                onExport(export)
+                accountPrivacyNotice = "Export prepared. Download linked private files before their one-hour links expire."
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                accountPrivacyError = describe(error, "Account export could not be prepared.")
+            } finally {
+                accountPrivacyBusy = false
+            }
+        }
+    }
+
+    fun deleteAccount(onDeleted: () -> Unit) {
+        if (accountPrivacyBusy) return
+        viewModelScope.launch {
+            accountPrivacyBusy = true
+            accountPrivacyError = ""
+            accountPrivacyNotice = ""
+            try {
+                backend.deleteAccount()
+                backend.signOut()
+                accountPrivacyNotice = "Account deletion completed."
+                onDeleted()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                accountPrivacyError = describe(error, "Account deletion could not be completed.")
+            } finally {
+                accountPrivacyBusy = false
+            }
+        }
+    }
     fun loadCustomVocabulary() {
         if (profileLoading) return
         viewModelScope.launch {
