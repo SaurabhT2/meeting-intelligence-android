@@ -62,6 +62,11 @@ private fun JSONObject.toWorkspaceFeatureFlags() = WorkspaceFeatureFlags(
 /** Matches the database's 500-character limit on meeting titles. */
 private const val MAX_TITLE_LENGTH = 500
 
+private val SUPPORTED_TRANSLATION_LANGUAGES = setOf(
+    "hi", "mr", "bn", "gu", "ta", "te", "kn", "ml", "pa", "ur",
+    "en", "ar", "de", "es", "fr", "it", "ja", "ko", "pt", "ru", "zh"
+)
+
 /** Asks PostgREST to return the affected rows, so "nothing changed" (blocked by RLS) is detectable. */
 private val RETURN_ROWS = mapOf("Prefer" to "return=representation")
 
@@ -508,6 +513,42 @@ class WorkspaceBackend(context: Context) : OfflineTranscriptSyncBackend {
     suspend fun getMeeting(meetingId: String): MeetingDetail = authed { token ->
         requestJson("GET", WorkspaceConfig.API_BASE_URL + "/api/v1/meetings/$meetingId", bearerToken = token)
     }.toMeetingDetail()
+
+    /** Queues an owner-authenticated translation on the Windows Local Agent only. */
+    suspend fun createTranscriptTranslation(
+        meetingId: String,
+        transcriptId: String,
+        targetLanguage: String
+    ): TranscriptTranslation = authed { token ->
+        require(meetingId.isNotBlank() && transcriptId.isNotBlank()) {
+            "A saved meeting transcript is required before translation."
+        }
+        require(targetLanguage in SUPPORTED_TRANSLATION_LANGUAGES) {
+            "Choose one of the supported translation languages."
+        }
+        requestJson(
+            "POST",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/meetings/$meetingId/transcript-translations",
+            headers = mapOf("Idempotency-Key" to UUID.randomUUID().toString()),
+            bearerToken = token,
+            body = JSONObject()
+                .put("transcript_id", transcriptId)
+                .put("target_language", targetLanguage)
+        ).toTranscriptTranslation()
+    }
+
+    /** Polls the durable translation record; no client-side inference or cloud fallback. */
+    suspend fun getTranscriptTranslation(
+        meetingId: String,
+        translationId: String
+    ): TranscriptTranslation = authed { token ->
+        requestJson(
+            "GET",
+            WorkspaceConfig.API_BASE_URL +
+                "/api/v1/meetings/$meetingId/transcript-translations/$translationId",
+            bearerToken = token
+        ).toTranscriptTranslation()
+    }
 
     /** Persists a meeting-scoped speaker label through the owner-authenticated API. */
     suspend fun setSpeakerDisplayName(meetingId: String, speakerId: String, name: String) {
@@ -2264,6 +2305,37 @@ class WorkspaceBackend(context: Context) : OfflineTranscriptSyncBackend {
         model = optNullableString("model"),
         segments = optJSONArray("segments") ?: JSONArray(),
         speakers = optJSONArray("speakers") ?: JSONArray(),
-        createdAt = optString("created_at")
+        createdAt = optString("created_at"),
+        transcriptId = optNullableString("transcript_id")
     )
+
+    private fun JSONObject.toTranscriptTranslation(): TranscriptTranslation {
+        val rows = optJSONArray("translated_segments") ?: JSONArray()
+        val segments = buildList {
+            for (index in 0 until rows.length()) {
+                val row = rows.optJSONObject(index) ?: continue
+                add(
+                    TranscriptTranslationSegment(
+                        start = if (row.isNull("start")) null else row.optDouble("start").takeIf { it.isFinite() },
+                        end = if (row.isNull("end")) null else row.optDouble("end").takeIf { it.isFinite() },
+                        speakerId = row.optNullableString("speaker_id"),
+                        originalText = row.optString("original_text"),
+                        translatedText = row.optString("translated_text")
+                    )
+                )
+            }
+        }
+        return TranscriptTranslation(
+            translationId = getString("translation_id"),
+            meetingId = getString("meeting_id"),
+            transcriptId = getString("transcript_id"),
+            sourceLanguage = optString("source_language", "auto"),
+            targetLanguage = getString("target_language"),
+            status = getString("status"),
+            model = optString("model"),
+            translatedText = optNullableString("translated_text"),
+            translatedSegments = segments,
+            errorCode = optNullableString("error_code")
+        )
+    }
 }
