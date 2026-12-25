@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import android.content.Intent
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -23,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -95,7 +98,9 @@ internal fun ProfileSettingsContent(vm: MeetingViewModel) {
 }
 
 @Composable
-internal fun PrivacyCentreContent(vm: MeetingViewModel) {
+internal fun PrivacyCentreContent(vm: MeetingViewModel, onAccountDeleted: () -> Unit) {
+    val context = LocalContext.current
+    var showingDeleteConfirmation by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         if (vm.featureFlags == null) vm.refreshFeatureFlags()
         vm.loadPrivacyRetention()
