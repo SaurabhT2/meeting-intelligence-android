@@ -234,6 +234,16 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         private set
     var featureFlagsLoading by mutableStateOf(false)
         private set
+    var privacyRetention by mutableStateOf(PrivacyRetentionPreferences())
+        private set
+    var privacyRetentionLoading by mutableStateOf(false)
+        private set
+    var privacyRetentionSaving by mutableStateOf(false)
+        private set
+    var privacyRetentionError by mutableStateOf("")
+        private set
+    var privacyRetentionNotice by mutableStateOf("")
+        private set
     var customVocabulary by mutableStateOf("")
         private set
     var profileLoading by mutableStateOf(false)
@@ -267,6 +277,55 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
                 integrationError = describe(error, "Privacy configuration could not be loaded.")
             } finally {
                 featureFlagsLoading = false
+            }
+        }
+    }
+
+    fun loadPrivacyRetention() {
+        if (privacyRetentionLoading) return
+        viewModelScope.launch {
+            privacyRetentionLoading = true
+            privacyRetentionError = ""
+            try {
+                privacyRetention = backend.loadPrivacyRetention()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                privacyRetentionError = describe(error, "Retention preferences could not be loaded.")
+            } finally {
+                privacyRetentionLoading = false
+            }
+        }
+    }
+
+    fun updatePrivacyRetention(
+        audioDays: Int? = null,
+        transcriptDays: Int? = null,
+        embeddingDays: Int? = null
+    ) {
+        privacyRetention = privacyRetention.copy(
+            audioRetentionDays = audioDays ?: privacyRetention.audioRetentionDays,
+            transcriptRetentionDays = transcriptDays ?: privacyRetention.transcriptRetentionDays,
+            embeddingRetentionDays = embeddingDays ?: privacyRetention.embeddingRetentionDays
+        )
+        privacyRetentionNotice = ""
+    }
+
+    fun savePrivacyRetention() {
+        if (privacyRetentionSaving) return
+        viewModelScope.launch {
+            privacyRetentionSaving = true
+            privacyRetentionError = ""
+            privacyRetentionNotice = ""
+            try {
+                privacyRetention = backend.savePrivacyRetention(privacyRetention)
+                privacyRetentionNotice = "Retention preferences saved. Expiry enforcement is separately controlled by the service."
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                privacyRetentionError = describe(error, "Retention preferences could not be saved.")
+            } finally {
+                privacyRetentionSaving = false
             }
         }
     }
