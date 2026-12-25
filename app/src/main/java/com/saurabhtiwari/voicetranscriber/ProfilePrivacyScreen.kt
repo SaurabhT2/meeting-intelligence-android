@@ -182,7 +182,7 @@ internal fun PrivacyCentreContent(vm: MeetingViewModel, onAccountDeleted: () -> 
                     TextButton(onClick = vm::loadPrivacyRetention) { Text("Retry") }
                 }
                 Text(
-                    "Expiry runs daily. Transcript retention also clears live transcript fragments and local inference request/result payloads. Meeting metadata and the 365-day Executive Memory policy are not changed.",
+                    (if (vm.privacyRetention.enforcementEnabled) "Automated expiry is enabled and runs daily." else "Automated expiry is currently disabled in this deployment. Saved preferences will be enforced once the service operator enables expiry; when enabled, it runs daily.") + " Defaults are 90 days. Transcript retention also clears live transcript fragments and local inference request/result payloads. Meeting metadata and the 365-day Executive Memory policy are not changed.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
