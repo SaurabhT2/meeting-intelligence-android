@@ -356,6 +356,22 @@ class WorkspaceBackend(context: Context) : OfflineTranscriptSyncBackend {
             ).toPrivacyRetentionPreferences()
         }
 
+    suspend fun exportAccountData(): String = authed { token ->
+        requestText(
+            "GET",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/account/export",
+            bearerToken = token
+        )
+    }
+
+    suspend fun deleteAccount() = authed { token ->
+        requestJson(
+            "DELETE",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/account/me",
+            bearerToken = token,
+            body = JSONObject().put("confirmation", "DELETE MY ACCOUNT")
+        )
+    }
     suspend fun loadRecordings(): List<RecordingItem> {
         val userId = sessions.active()?.userId ?: throw SessionExpiredException()
         val jobsUrl = Uri.parse(WorkspaceConfig.SUPABASE_URL + "/rest/v1/transcription_jobs")
