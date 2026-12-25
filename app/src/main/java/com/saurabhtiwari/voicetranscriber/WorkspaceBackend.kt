@@ -334,6 +334,28 @@ class WorkspaceBackend(context: Context) : OfflineTranscriptSyncBackend {
         requestJson("GET", WorkspaceConfig.API_BASE_URL + "/api/v1/features", bearerToken = token).toWorkspaceFeatureFlags()
     }
 
+    suspend fun loadPrivacyRetention(): PrivacyRetentionPreferences = authed { token ->
+        requestJson(
+            "GET",
+            WorkspaceConfig.API_BASE_URL + "/api/v1/privacy/retention",
+            bearerToken = token
+        ).toPrivacyRetentionPreferences()
+    }
+
+    suspend fun savePrivacyRetention(preferences: PrivacyRetentionPreferences): PrivacyRetentionPreferences =
+        authed { token ->
+            val body = JSONObject()
+                .put("audio_retention_days", preferences.audioRetentionDays)
+                .put("transcript_retention_days", preferences.transcriptRetentionDays)
+                .put("embedding_retention_days", preferences.embeddingRetentionDays)
+            requestJson(
+                "PUT",
+                WorkspaceConfig.API_BASE_URL + "/api/v1/privacy/retention",
+                bearerToken = token,
+                body = body
+            ).toPrivacyRetentionPreferences()
+        }
+
     suspend fun loadRecordings(): List<RecordingItem> {
         val userId = sessions.active()?.userId ?: throw SessionExpiredException()
         val jobsUrl = Uri.parse(WorkspaceConfig.SUPABASE_URL + "/rest/v1/transcription_jobs")
