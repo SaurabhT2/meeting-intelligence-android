@@ -1,13 +1,18 @@
 package com.saurabhtiwari.voicetranscriber
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import android.content.Intent
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -15,7 +20,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -88,9 +98,12 @@ internal fun ProfileSettingsContent(vm: MeetingViewModel) {
 }
 
 @Composable
-internal fun PrivacyCentreContent(vm: MeetingViewModel) {
+internal fun PrivacyCentreContent(vm: MeetingViewModel, onAccountDeleted: () -> Unit) {
+    val context = LocalContext.current
+    var showingDeleteConfirmation by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         if (vm.featureFlags == null) vm.refreshFeatureFlags()
+        vm.loadPrivacyRetention()
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Privacy centre", style = MaterialTheme.typography.headlineSmall)
@@ -134,16 +147,109 @@ internal fun PrivacyCentreContent(vm: MeetingViewModel) {
             "3. Meeting intelligence — meeting metadata, transcripts, notes, commitments and retrieval indexes are stored in owner-scoped Supabase data stores with row-level security.",
             "4. Actions and notifications — workflow actions require an approval decision and create audit history. Notifications are owner-scoped; Android push depends on configured Firebase credentials."
         ))
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Retention preferences", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Choose independent retention windows for audio recordings, transcripts and semantic embeddings. Defaults are 90 days.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (vm.privacyRetentionLoading) CircularProgressIndicator()
+                RetentionPreferencePicker("Audio recordings", vm.privacyRetention.audioRetentionDays, !vm.privacyRetentionLoading && !vm.privacyRetentionSaving) {
+                    vm.updatePrivacyRetention(audioDays = it)
+                }
+                RetentionPreferencePicker("Transcripts", vm.privacyRetention.transcriptRetentionDays, !vm.privacyRetentionLoading && !vm.privacyRetentionSaving) {
+                    vm.updatePrivacyRetention(transcriptDays = it)
+                }
+                RetentionPreferencePicker("Semantic embeddings", vm.privacyRetention.embeddingRetentionDays, !vm.privacyRetentionLoading && !vm.privacyRetentionSaving) {
+                    vm.updatePrivacyRetention(embeddingDays = it)
+                }
+                Button(
+                    onClick = vm::savePrivacyRetention,
+                    enabled = !vm.privacyRetentionLoading && !vm.privacyRetentionSaving,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (vm.privacyRetentionSaving) CircularProgressIndicator()
+                    else Text("Save retention preferences")
+                }
+                if (vm.privacyRetentionNotice.isNotBlank()) {
+                    Text(vm.privacyRetentionNotice, color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.bodySmall)
+                }
+                if (vm.privacyRetentionError.isNotBlank()) {
+                    Text(vm.privacyRetentionError, color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = vm::loadPrivacyRetention) { Text("Retry") }
+                }
+                Text(
+                    "Expiry runs daily. Transcript retention also clears live transcript fragments and local inference request/result payloads. Meeting metadata and the 365-day Executive Memory policy are not changed.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Account data", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Export includes owner-scoped records and one-hour download links for private audio and photo files. Download linked files before they expire.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Button(
+                    onClick = {
+                        vm.exportAccountData { export ->
+                            val send = Intent(Intent.ACTION_SEND).apply {
+                                type = "application/json"
+                                putExtra(Intent.EXTRA_TEXT, export)
+                            }
+                            context.startActivity(Intent.createChooser(send, "Share account export"))
+                        }
+                    },
+                    enabled = !vm.accountPrivacyBusy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (vm.accountPrivacyBusy) CircularProgressIndicator()
+                    else Text("Export account data")
+                }
+                Button(
+                    onClick = { showingDeleteConfirmation = true },
+                    enabled = !vm.accountPrivacyBusy,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Permanently delete account") }
+                if (vm.accountPrivacyNotice.isNotBlank()) {
+                    Text(vm.accountPrivacyNotice, color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.bodySmall)
+                }
+                if (vm.accountPrivacyError.isNotBlank()) {
+                    Text(vm.accountPrivacyError, color = MaterialTheme.colorScheme.error)
+                }
+            }
+        }
         PrivacySection("Implemented safeguards", listOf(
             "Owner isolation and private audio storage: owner-scoped API access, row-level security and signed-URL-only audio access.",
             "Approval and audit trail: workflow actions require approval; execution attempts and rollback events are retained in audit history."
         ))
         PrivacySection("Controls not yet available", listOf(
-            "Retention policy is not user-configurable. Some retention jobs and a 365-day Executive Memory policy exist, but independent audio, transcript and embedding retention controls still need an owner-approved policy and acceptance.",
             "Participant consent kit is incomplete. Use the approved participant-consent process for recordings; the in-product consent kit and legal review are not complete.",
-            "Account-wide export and deletion are unavailable. Meeting-level deletion exists, but account-wide export-all and delete-all workflows are not implemented.",
             "External provider execution remains constrained. Calendar, email, task and CRM provider OAuth and end-to-end execution are not complete. Do not infer that an integration is active from its presence in the interface."
         ))
+    }
+    if (showingDeleteConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showingDeleteConfirmation = false },
+            title = { Text("Permanently delete this account?") },
+            text = { Text("This removes your account, database records, private audio and photo files, and stored integration credentials. This action cannot be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showingDeleteConfirmation = false
+                    vm.deleteAccount(onAccountDeleted)
+                }) { Text("Delete account") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showingDeleteConfirmation = false }) { Text("Cancel") }
+            }
+        )
     }
 }
 
@@ -166,6 +272,35 @@ private fun PrivacySection(title: String, items: List<String>) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             items.forEach { item ->
                 Text(item, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RetentionPreferencePicker(
+    label: String,
+    days: Int,
+    enabled: Boolean,
+    onSelected: (Int) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Box {
+            TextButton(onClick = { expanded = true }, enabled = enabled) {
+                Text("$days days")
+            }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                listOf(30, 60, 90, 180, 365).forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text("$option days") },
+                        onClick = {
+                            expanded = false
+                            onSelected(option)
+                        }
+                    )
+                }
             }
         }
     }

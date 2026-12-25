@@ -343,7 +343,7 @@ internal fun MeetingWorkspaceScreen(
                     ProfileSettingsContent(vm)
                 }
                 WorkspaceTab.PRIVACY -> ScrollingTab {
-                    PrivacyCentreContent(vm)
+                    PrivacyCentreContent(vm, onAccountDeleted = onSessionExpired)
                 }
                 WorkspaceTab.ACTIONS -> Column(Modifier.weight(1f)) {
                     ActionsTabContent(vm)

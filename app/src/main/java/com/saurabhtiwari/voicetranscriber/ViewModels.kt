@@ -234,6 +234,22 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         private set
     var featureFlagsLoading by mutableStateOf(false)
         private set
+    var privacyRetention by mutableStateOf(PrivacyRetentionPreferences())
+        private set
+    var privacyRetentionLoading by mutableStateOf(false)
+        private set
+    var privacyRetentionSaving by mutableStateOf(false)
+        private set
+    var privacyRetentionError by mutableStateOf("")
+        private set
+    var privacyRetentionNotice by mutableStateOf("")
+        private set
+    var accountPrivacyBusy by mutableStateOf(false)
+        private set
+    var accountPrivacyError by mutableStateOf("")
+        private set
+    var accountPrivacyNotice by mutableStateOf("")
+        private set
     var customVocabulary by mutableStateOf("")
         private set
     var profileLoading by mutableStateOf(false)
@@ -271,6 +287,96 @@ class MeetingViewModel(app: Application, private val ownerId: String) : AndroidV
         }
     }
 
+    fun loadPrivacyRetention() {
+        if (privacyRetentionLoading) return
+        viewModelScope.launch {
+            privacyRetentionLoading = true
+            privacyRetentionError = ""
+            try {
+                privacyRetention = backend.loadPrivacyRetention()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                privacyRetentionError = describe(error, "Retention preferences could not be loaded.")
+            } finally {
+                privacyRetentionLoading = false
+            }
+        }
+    }
+
+    fun updatePrivacyRetention(
+        audioDays: Int? = null,
+        transcriptDays: Int? = null,
+        embeddingDays: Int? = null
+    ) {
+        privacyRetention = privacyRetention.copy(
+            audioRetentionDays = audioDays ?: privacyRetention.audioRetentionDays,
+            transcriptRetentionDays = transcriptDays ?: privacyRetention.transcriptRetentionDays,
+            embeddingRetentionDays = embeddingDays ?: privacyRetention.embeddingRetentionDays
+        )
+        privacyRetentionNotice = ""
+    }
+
+    fun savePrivacyRetention() {
+        if (privacyRetentionSaving) return
+        viewModelScope.launch {
+            privacyRetentionSaving = true
+            privacyRetentionError = ""
+            privacyRetentionNotice = ""
+            try {
+                privacyRetention = backend.savePrivacyRetention(privacyRetention)
+                privacyRetentionNotice = "Retention preferences saved. Expiry enforcement is separately controlled by the service."
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                privacyRetentionError = describe(error, "Retention preferences could not be saved.")
+            } finally {
+                privacyRetentionSaving = false
+            }
+        }
+    }
+
+    fun exportAccountData(onExport: (String) -> Unit) {
+        if (accountPrivacyBusy) return
+        viewModelScope.launch {
+            accountPrivacyBusy = true
+            accountPrivacyError = ""
+            accountPrivacyNotice = ""
+            try {
+                val export = backend.exportAccountData()
+                if (export.isBlank()) error("Account export returned no data.")
+                onExport(export)
+                accountPrivacyNotice = "Export prepared. Download linked private files before their one-hour links expire."
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                accountPrivacyError = describe(error, "Account export could not be prepared.")
+            } finally {
+                accountPrivacyBusy = false
+            }
+        }
+    }
+
+    fun deleteAccount(onDeleted: () -> Unit) {
+        if (accountPrivacyBusy) return
+        viewModelScope.launch {
+            accountPrivacyBusy = true
+            accountPrivacyError = ""
+            accountPrivacyNotice = ""
+            try {
+                backend.deleteAccount()
+                backend.signOut()
+                accountPrivacyNotice = "Account deletion completed."
+                onDeleted()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                accountPrivacyError = describe(error, "Account deletion could not be completed.")
+            } finally {
+                accountPrivacyBusy = false
+            }
+        }
+    }
     fun loadCustomVocabulary() {
         if (profileLoading) return
         viewModelScope.launch {
