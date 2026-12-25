@@ -140,7 +140,7 @@ internal fun TranscriptTranslationPanel(meeting: MeetingDetail) {
                                         message = when (latest.status) {
                                             "succeeded" -> "Translation completed."
                                             "failed" -> "Local translation failed. The original transcript is unchanged."
-                                            else -> "Translation is still processing. You can return to this meeting and check again."
+                                            else -> "Translation is still processing. Keep this meeting open to see the result; the original transcript remains available."
                                         }
                                     }
                                     else -> message = "Translation status: ${created.status}."
