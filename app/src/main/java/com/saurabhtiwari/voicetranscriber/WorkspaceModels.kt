@@ -69,7 +69,29 @@ data class MeetingDetail(
     val model: String?,
     val segments: JSONArray,
     val speakers: JSONArray,
-    val createdAt: String
+    val createdAt: String,
+    val transcriptId: String? = null
+)
+
+data class TranscriptTranslationSegment(
+    val start: Double?,
+    val end: Double?,
+    val speakerId: String?,
+    val originalText: String,
+    val translatedText: String
+)
+
+data class TranscriptTranslation(
+    val translationId: String,
+    val meetingId: String,
+    val transcriptId: String,
+    val sourceLanguage: String,
+    val targetLanguage: String,
+    val status: String,
+    val model: String,
+    val translatedText: String?,
+    val translatedSegments: List<TranscriptTranslationSegment>,
+    val errorCode: String?
 )
  
 /** Owner-scoped action surfaced in the cross-meeting My Actions workspace. */
