@@ -28,7 +28,7 @@ class AudioQualityTest {
     @Test
     fun cleanToneIsNotFlaggedForClippingOrSilence() {
         val analyzer = AudioQualityAccumulator(sampleRate = 1_000, frameMs = 100)
-        analyzer.append(FloatArray(2_000) { (0.2 * sin(2 * PI * 100 * it / 1_000)).toFloat() })
+        analyzer.append(FloatArray(2_000) { (0.02 * sin(2 * PI * 100 * it / 1_000)).toFloat() })
         val report = analyzer.finish()
         assertEquals(AudioQualityReport.Grade.GOOD, report.grade)
         assertEquals(0f, report.clippedSampleRatio, 0f)
