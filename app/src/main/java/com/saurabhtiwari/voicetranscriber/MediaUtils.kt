@@ -10,7 +10,11 @@ internal fun queryDisplayName(context: Context, uri: Uri): String? =
     }
 
 internal fun resolveContentType(context: Context, uri: Uri, name: String): String {
-    val reported = context.contentResolver.getType(uri)?.lowercase(Locale.ROOT).orEmpty()
+    return resolveAudioContentType(context.contentResolver.getType(uri), name)
+}
+
+internal fun resolveAudioContentType(reportedType: String?, name: String): String {
+    val reported = reportedType?.lowercase(Locale.ROOT).orEmpty()
     if (reported.startsWith("audio/")) return reported
     val extension = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
     return when (extension) {
@@ -23,5 +27,12 @@ internal fun resolveContentType(context: Context, uri: Uri, name: String): Strin
         "aac" -> "audio/aac"
         "3gp" -> "audio/3gpp"
         else -> "application/octet-stream"
+    }
+}
+
+
+internal fun validateAudioUploadSize(sizeBytes: Long) {
+    require(sizeBytes in 0L..(50L * 1024L * 1024L)) {
+        "This workspace accepts audio files up to 50 MiB."
     }
 }
