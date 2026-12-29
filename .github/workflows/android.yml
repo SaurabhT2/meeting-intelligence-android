@@ -336,3 +336,51 @@ jobs:
             app/build/reports/androidTests/connected/**
             app/build/outputs/androidTest-results/connected/**
           if-no-files-found: warn
+
+  emulator-acceptance-pr:
+    # PRs run on an isolated GitHub-hosted emulator. The owner-controlled Windows
+    # runner above remains push-only and is never exposed to untrusted PR code.
+    if: github.event_name == 'pull_request'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools;emulator;platforms;android-35;build-tools;35.0.0;ndk;28.0.13004108;cmake;3.22.1;system-images;android-35;google_apis;x86_64"
+      - name: Accept Android SDK licences and verify pinned native toolchain
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;28.0.13004108" "cmake;3.22.1" "system-images;android-35;google_apis;x86_64"
+          test -f "$ANDROID_HOME/ndk/28.0.13004108/source.properties"
+      - name: Pin Whisper native module to CI NDK and emulator ABI
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("third_party/whisper.cpp/examples/whisper.android/lib/build.gradle")
+          source = path.read_text(encoding="utf-8")
+          source = source.replace('ndkVersion "25.2.9519653"', 'ndkVersion "28.0.13004108"')
+          import re
+          source, count = re.subn(r"(?m)^(\\s*)abiFilters\\s+.*$", r"\\1abiFilters 'x86_64'", source)
+          if count != 1:
+              raise SystemExit(f"Expected one Whisper abiFilters declaration, found {count}")
+          if 'ndkVersion "28.0.13004108"' not in source:
+              raise SystemExit("Whisper NDK pin was not applied")
+          path.write_text(source, encoding="utf-8")
+          PY
+      - name: Run instrumented acceptance on isolated hosted emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: Pixel_2
+          script: ./gradlew connectedDebugAndroidTest -PwhisperAbis=x86_64
