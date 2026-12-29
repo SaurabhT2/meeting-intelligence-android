@@ -463,7 +463,7 @@ class WorkspaceBackend(context: Context) : OfflineTranscriptSyncBackend {
         onProgress: (sentBytes: Long, totalBytes: Long) -> Unit = { _, _ -> }
     ): CloudJob {
         require(file.isFile && file.length() > 0L) { "The selected recording is empty or unavailable." }
-        require(file.length() <= 50L * 1024L * 1024L) { "This workspace accepts audio files up to 50 MiB." }
+        validateAudioUploadSize(file.length())
         val createBody = JSONObject()
             .put("filename", fileName)
             .put("content_type", contentType)
