@@ -36,6 +36,25 @@ class AudioQualityTest {
     }
 
     @Test
+    fun steadyHighNoiseFloorProducesWarning() {
+        val analyzer = AudioQualityAccumulator(sampleRate = 1_000, frameMs = 100)
+        analyzer.append(FloatArray(2_000) { 0.05f })
+        val report = analyzer.finish()
+        assertEquals(AudioQualityReport.Grade.WARNING, report.grade)
+        assertTrue(report.estimatedNoiseFloorRms > 0.025f)
+        assertTrue(report.feedback.any { it.contains("Background noise") })
+    }
+
+    @Test
+    fun longSilentIntervalsProduceContinuityFeedback() {
+        val analyzer = AudioQualityAccumulator(sampleRate = 1_000, frameMs = 100)
+        analyzer.append(FloatArray(2_000) { if (it < 800) 0f else 0.05f })
+        val report = analyzer.finish()
+        assertTrue(report.silentFrameRatio >= 0.35f)
+        assertTrue(report.feedback.any { it.contains("silent portions") })
+    }
+
+    @Test
     fun arbitraryChunkingProducesSameQualityReport() {
         val input = FloatArray(3_000) { (0.1 * sin(2 * PI * 80 * it / 1_000)).toFloat() }
         val whole = AudioQualityAccumulator(sampleRate = 1_000).apply { append(input) }.finish()
