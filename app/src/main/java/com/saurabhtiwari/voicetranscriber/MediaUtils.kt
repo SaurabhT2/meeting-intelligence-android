@@ -10,7 +10,11 @@ internal fun queryDisplayName(context: Context, uri: Uri): String? =
     }
 
 internal fun resolveContentType(context: Context, uri: Uri, name: String): String {
-    val reported = context.contentResolver.getType(uri)?.lowercase(Locale.ROOT).orEmpty()
+    return resolveAudioContentType(context.contentResolver.getType(uri), name)
+}
+
+internal fun resolveAudioContentType(reportedType: String?, name: String): String {
+    val reported = reportedType?.lowercase(Locale.ROOT).orEmpty()
     if (reported.startsWith("audio/")) return reported
     val extension = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
     return when (extension) {
