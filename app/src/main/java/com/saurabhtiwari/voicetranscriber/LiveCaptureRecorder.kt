@@ -77,7 +77,11 @@ class LiveCaptureRecorder(
             }
             muxer = MediaMuxer(target.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             if (NoiseSuppressor.isAvailable()) {
-                noiseSuppressor = NoiseSuppressor.create(record.audioSessionId)?.apply { enabled = true }
+                noiseSuppressor = try {
+                    NoiseSuppressor.create(record.audioSessionId)?.apply { enabled = true }
+                } catch (_: Exception) {
+                    null // Device effect creation is best-effort; never block recording.
+                }
             }
             record.startRecording()
         } catch (error: Exception) {
