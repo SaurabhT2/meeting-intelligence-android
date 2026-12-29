@@ -29,3 +29,10 @@ internal fun resolveAudioContentType(reportedType: String?, name: String): Strin
         else -> "application/octet-stream"
     }
 }
+
+
+internal fun validateAudioUploadSize(sizeBytes: Long) {
+    require(sizeBytes in 0L..(50L * 1024L * 1024L)) {
+        "This workspace accepts audio files up to 50 MiB."
+    }
+}
