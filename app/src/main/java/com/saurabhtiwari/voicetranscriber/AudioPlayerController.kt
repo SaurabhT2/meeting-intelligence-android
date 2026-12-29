@@ -86,6 +86,7 @@ class AudioPlayerController(private val scope: CoroutineScope) {
                     skipSilence = skipSilence,
                     hasSilence = silences.isNotEmpty(),
                     waveform = mutableState.value.waveform,
+                    quality = mutableState.value.quality,
                     trim = trim
                 )
             }
