@@ -35,9 +35,9 @@ android {
         testInstrumentationRunnerArguments["additionalTestOutputDir"] =
             "/sdcard/Download/meeting-workspace-test-output"
         ndk { abiFilters += whisperAbis }
-        buildConfigField("String", "SUPABASE_URL", "\"\u0024{prop("SUPABASE_URL", "https://nxkooahxizfbqgrsnvjd.supabase.co")}\"")
-        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"\u0024{prop("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_koyJPGKQ2uWe_wO_KHBQ0A_od49hFdP")}\"")
-        buildConfigField("String", "API_BASE_URL", "\"\u0024{apiBaseUrl}\"")
+        buildConfigField("String", "SUPABASE_URL", "\"${prop("SUPABASE_URL", "https://nxkooahxizfbqgrsnvjd.supabase.co")}\"")
+        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"${prop("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_koyJPGKQ2uWe_wO_KHBQ0A_od49hFdP")}\"")
+        buildConfigField("String", "API_BASE_URL", "\"${apiBaseUrl}\"")
     }
 
     // Release signing is configured from the environment (CI secrets); nothing secret is committed.
@@ -59,7 +59,7 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Point release builds at the production API with -PRELEASE_API_BASE_URL=https://...
-            buildConfigField("String", "API_BASE_URL", "\"\u0024{releaseApiBaseUrl}\"")
+        buildConfigField("String", "API_BASE_URL", "\"${apiBaseUrl}\"")
             signingConfig = signingConfigs.getByName("release").takeIf { it.storeFile != null }
         }
     }
