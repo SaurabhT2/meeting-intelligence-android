@@ -114,6 +114,10 @@ jobs:
           path.write_text(source)
           print("Verified Whisper NDK 28.0.13004108 and x86_64 ABI configuration.")
           PY
+      # Compile app and instrumentation APKs before booting the software-rendered
+      # emulator, avoiding competing native-build work during Android startup.
+      - name: Prebuild instrumentation APKs
+        run: ./gradlew assembleDebug assembleDebugAndroidTest -PwhisperAbis=x86_64
       - name: Run Android API 36 instrumentation acceptance
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -123,8 +127,27 @@ jobs:
           profile: pixel_6
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
-          emulator-boot-timeout: 600
-          script: ./gradlew connectedDebugAndroidTest -PwhisperAbis=x86_64 --info
+          emulator-boot-timeout: 900
+          cores: 4
+          script: |
+            set -euo pipefail
+            adb wait-for-device
+            for attempt in $(seq 1 60); do
+              boot="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+              if [ "$boot" = "1" ] && adb shell cmd package list packages >/dev/null 2>&1; then
+                echo "Android boot and package-manager health checks passed."
+                break
+              fi
+              if [ "$attempt" -eq 60 ]; then
+                echo "Android package manager did not become healthy."
+                adb logcat -d -b all -t 3000 || true
+                exit 1
+              fi
+              sleep 5
+            done
+            adb shell df -h /data /sdcard
+            adb shell dumpsys meminfo | head -n 40
+            ./gradlew connectedDebugAndroidTest -PwhisperAbis=x86_64 --info
       - name: Upload instrumentation test reports
         if: always()
         uses: actions/upload-artifact@v4
