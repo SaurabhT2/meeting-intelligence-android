@@ -27,6 +27,8 @@ data class PlayerState(
     val waveform: List<Float> = emptyList(),
     /** P2-04: whether any skippable silence was found (the toggle is hidden when there is none). */
     val hasSilence: Boolean = false,
+    /** P2-16: measured recording-quality feedback, available after local audio analysis. */
+    val quality: AudioQualityReport? = null,
     /** P2-06: non-destructive trim window; playback and seeking stay inside it. */
     val trim: TrimSpec? = null
 )
@@ -169,7 +171,13 @@ class AudioPlayerController(private val scope: CoroutineScope) {
     /** Supplies the analysed waveform and silences (call once per loaded recording). */
     fun setAnalysis(analysis: AudioAnalysis) {
         silences = analysis.silences
-        mutableState.update { it.copy(waveform = analysis.peaks, hasSilence = silences.isNotEmpty()) }
+        mutableState.update {
+            it.copy(
+                waveform = analysis.peaks,
+                hasSilence = silences.isNotEmpty(),
+                quality = analysis.quality
+            )
+        }
     }
 
     /** Turns silence skipping on or off; takes effect on the next position tick. */
