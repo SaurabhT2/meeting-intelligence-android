@@ -10,6 +10,7 @@ import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.media.MediaRecorder
+import android.media.audiofx.NoiseSuppressor
 import androidx.core.content.ContextCompat
 import java.io.File
 import kotlin.math.max
@@ -62,6 +63,7 @@ class LiveCaptureRecorder(
             .build()
         var codec: MediaCodec? = null
         var muxer: MediaMuxer? = null
+        var noiseSuppressor: NoiseSuppressor? = null
         try {
             check(record.state == AudioRecord.STATE_INITIALIZED) { "Microphone could not be opened." }
             val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, SAMPLE_RATE, 1).apply {
@@ -74,11 +76,15 @@ class LiveCaptureRecorder(
                 it.start()
             }
             muxer = MediaMuxer(target.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            if (NoiseSuppressor.isAvailable()) {
+                noiseSuppressor = NoiseSuppressor.create(record.audioSessionId)?.apply { enabled = true }
+            }
             record.startRecording()
         } catch (error: Exception) {
             try { record.release() } catch (_: Exception) { }
             try { codec?.release() } catch (_: Exception) { }
             try { muxer?.release() } catch (_: Exception) { }
+            try { noiseSuppressor?.release() } catch (_: Exception) { }
             target.delete()
             throw error
         }
@@ -88,7 +94,8 @@ class LiveCaptureRecorder(
         paused = false
         val activeCodec = codec!!
         val activeMuxer = muxer!!
-        thread = Thread({ pump(record, activeCodec, activeMuxer) }, "live-capture").also { it.start() }
+        val activeNoiseSuppressor = noiseSuppressor
+        thread = Thread({ pump(record, activeCodec, activeMuxer, activeNoiseSuppressor) }, "live-capture").also { it.start() }
         return target
     }
 
@@ -121,7 +128,7 @@ class LiveCaptureRecorder(
         return target?.takeIf { it.isFile && it.length() > 1024L }
     }
 
-    private fun pump(record: AudioRecord, codec: MediaCodec, muxer: MediaMuxer) {
+    private fun pump(record: AudioRecord, codec: MediaCodec, muxer: MediaMuxer, noiseSuppressor: NoiseSuppressor?) {
         val cutter = ChunkCutter(sampleRate = SAMPLE_RATE, channels = 1)
         val info = MediaCodec.BufferInfo()
         val pcm = ByteArray(PCM_READ_BYTES)
@@ -208,6 +215,7 @@ class LiveCaptureRecorder(
             try { codec.release() } catch (_: Exception) { }
             try { if (muxerStarted) muxer.stop() } catch (_: Exception) { failure = failure ?: IllegalStateException("File finalise failed") }
             try { muxer.release() } catch (_: Exception) { }
+            try { noiseSuppressor?.release() } catch (_: Exception) { }
             if (failure != null) outputFile?.delete()
         }
     }
