@@ -355,18 +355,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - uses: android-actions/setup-android@v3
         with:
-          packages: |
-            platform-tools
-            emulator
-            platforms;android-35
-            build-tools;35.0.0
-            ndk;28.0.13004108
-            cmake;3.22.1
-            system-images;android-35;google_apis;x86_64
+          packages: "platform-tools"
       - name: Accept Android SDK licences and verify pinned native toolchain
         run: |
           yes | sdkmanager --licenses
-          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;28.0.13004108" "cmake;3.22.1" "system-images;android-35;google_apis;x86_64"
+          sdkmanager "emulator" "platforms;android-35" "build-tools;35.0.0" "ndk;28.0.13004108" "cmake;3.22.1" "system-images;android-35;google_apis;x86_64"
           test -f "$ANDROID_HOME/ndk/28.0.13004108/source.properties"
       - name: Pin Whisper native module to CI NDK and emulator ABI
         run: |
