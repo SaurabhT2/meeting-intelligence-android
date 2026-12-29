@@ -130,23 +130,11 @@ jobs:
           emulator-boot-timeout: 900
           cores: 4
           script: |
-            set -eu
             adb wait-for-device
-            for attempt in $(seq 1 60); do
-              boot="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
-              if [ "$boot" = "1" ] && adb shell cmd package list packages >/dev/null 2>&1; then
-                echo "Android boot and package-manager health checks passed."
-                break
-              fi
-              if [ "$attempt" -eq 60 ]; then
-                echo "Android package manager did not become healthy."
-                adb logcat -d -b all -t 3000 || true
-                exit 1
-              fi
-              sleep 5
-            done
+            adb shell getprop sys.boot_completed
+            adb shell cmd package list packages >/dev/null
             adb shell df -h /data /sdcard
-            adb shell dumpsys meminfo | head -n 40
+            adb shell dumpsys meminfo
             ./gradlew connectedDebugAndroidTest -PwhisperAbis=x86_64 --info
       - name: Upload instrumentation test reports
         if: always()
