@@ -19,7 +19,8 @@ data class TimeRangeMs(val startMs: Int, val endMs: Int) {
 data class AudioAnalysis(
     val peaks: List<Float>,
     val silences: List<TimeRangeMs>,
-    val durationMs: Int
+    val durationMs: Int,
+    val quality: AudioQualityReport = AudioQualityReport.EMPTY
 ) {
     companion object {
         val EMPTY = AudioAnalysis(emptyList(), emptyList(), 0)
@@ -42,6 +43,7 @@ internal class AudioAnalysisAccumulator(
     }
 
     private val frameSamples = max(1, sampleRate * frameMs / 1000)
+    private val quality = AudioQualityAccumulator(sampleRate)
     private val frameRms = ArrayList<Float>()
     private val framePeak = ArrayList<Float>()
     private var sumSquares = 0.0
@@ -50,6 +52,7 @@ internal class AudioAnalysisAccumulator(
     private var totalSamples = 0L
 
     fun append(samples: FloatArray) {
+        quality.append(samples)
         for (s in samples) {
             sumSquares += s.toDouble() * s
             val a = abs(s)
@@ -73,7 +76,8 @@ internal class AudioAnalysisAccumulator(
         return AudioAnalysis(
             peaks = Waveform.downsample(framePeak, buckets),
             silences = SilenceMap.fromFrameRms(frameRms, frameMs, silenceRms, minSilenceMs, durationMs),
-            durationMs = durationMs
+            durationMs = durationMs,
+            quality = quality.finish()
         )
     }
 

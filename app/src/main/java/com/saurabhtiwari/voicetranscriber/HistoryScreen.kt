@@ -541,6 +541,17 @@ internal fun HistoryContent(
                         tools.onDeleteNamedClip,
                         tools.onShareNamedClip
                     )
+                    tools.player.quality?.let { report ->
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                "Recording quality · " + report.grade.name.lowercase().replaceFirstChar { it.uppercase() },
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            report.feedback.forEach { note ->
+                                Text(note, color = Muted, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
                     if (currentMeeting != null) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Photos attached to this meeting", style = MaterialTheme.typography.titleSmall)
