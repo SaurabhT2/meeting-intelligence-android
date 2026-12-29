@@ -45,7 +45,6 @@ internal class AudioQualityAccumulator(
     private val frameSamples = max(1, sampleRate * frameMs / 1000)
     private val frameLevels = ArrayList<Float>()
     private var frameSquares = 0.0
-    private var framePeak = 0f
     private var frameCount = 0
     private var totalSamples = 0L
     private var totalSquares = 0.0
@@ -59,7 +58,6 @@ internal class AudioQualityAccumulator(
             totalSquares += value.toDouble() * value
             frameSquares += value.toDouble() * value
             if (absolute > absolutePeak) absolutePeak = absolute
-            if (absolute > framePeak) framePeak = absolute
             if (absolute >= clippingThreshold) clippedSamples++
             totalSamples++
             if (++frameCount == frameSamples) closeFrame()
@@ -70,7 +68,6 @@ internal class AudioQualityAccumulator(
         if (frameCount == 0) return
         frameLevels.add(sqrt(frameSquares / frameCount).toFloat())
         frameSquares = 0.0
-        framePeak = 0f
         frameCount = 0
     }
 
