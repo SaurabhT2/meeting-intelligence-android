@@ -133,7 +133,7 @@ jobs:
             adb wait-for-device
             adb shell getprop sys.boot_completed
             adb shell cmd package list packages >/dev/null
-            adb shell df -h /data /sdcard
+            adb shell df -h /data
             adb shell dumpsys meminfo
             ./gradlew connectedDebugAndroidTest -PwhisperAbis=x86_64 --info
       - name: Upload instrumentation test reports
