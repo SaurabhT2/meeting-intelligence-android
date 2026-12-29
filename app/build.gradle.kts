@@ -30,10 +30,14 @@ android {
         versionCode = 6
         versionName = "1.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // UTP's default /sdcard/Android/media path is not shell-writable on the API 36
+        // hosted emulator. Keep test artifacts in the shell-writable Download directory.
+        testInstrumentationRunnerArguments["additionalTestOutputDir"] =
+            "/sdcard/Download/meeting-workspace-test-output"
         ndk { abiFilters += whisperAbis }
-        buildConfigField("String", "SUPABASE_URL", "\"${prop("SUPABASE_URL", "https://nxkooahxizfbqgrsnvjd.supabase.co")}\"")
-        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"${prop("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_koyJPGKQ2uWe_wO_KHBQ0A_od49hFdP")}\"")
-        buildConfigField("String", "API_BASE_URL", "\"${apiBaseUrl}\"")
+        buildConfigField("String", "SUPABASE_URL", "\"\u0024{prop("SUPABASE_URL", "https://nxkooahxizfbqgrsnvjd.supabase.co")}\"")
+        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"\u0024{prop("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_koyJPGKQ2uWe_wO_KHBQ0A_od49hFdP")}\"")
+        buildConfigField("String", "API_BASE_URL", "\"\u0024{apiBaseUrl}\"")
     }
 
     // Release signing is configured from the environment (CI secrets); nothing secret is committed.
@@ -55,7 +59,7 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Point release builds at the production API with -PRELEASE_API_BASE_URL=https://...
-            buildConfigField("String", "API_BASE_URL", "\"${releaseApiBaseUrl}\"")
+            buildConfigField("String", "API_BASE_URL", "\"\u0024{releaseApiBaseUrl}\"")
             signingConfig = signingConfigs.getByName("release").takeIf { it.storeFile != null }
         }
     }
