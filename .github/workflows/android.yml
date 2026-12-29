@@ -376,7 +376,7 @@ jobs:
           source = path.read_text(encoding="utf-8")
           source = source.replace('ndkVersion "25.2.9519653"', 'ndkVersion "28.0.13004108"')
           import re
-          source, count = re.subn(r"(?m)^(\\s*)abiFilters\\s+.*$", r"\\1abiFilters 'x86_64'", source)
+          source, count = re.subn(r"(?m)^(\s*)abiFilters\s+.*$", r"\1abiFilters 'x86_64'", source)
           if count != 1:
               raise SystemExit(f"Expected one Whisper abiFilters declaration, found {count}")
           if 'ndkVersion "28.0.13004108"' not in source:
