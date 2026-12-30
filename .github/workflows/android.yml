@@ -134,11 +134,14 @@ jobs:
             # Let the lean system image settle before launching instrumentation.
             sleep 45
             adb shell am wait-for-broadcast-idle || true
-            # Keep the acceptance command as the final command in this action.
-            # AndroidX Test/UTP already emits per-test logcat and JUnit artifacts;
-            # background logcat cleanup here caused the wrapper shell to fail
-            # after a successful Gradle test run.
+            # Preserve device-side crash evidence even when instrumentation fails.
+            # Capture logcat after Gradle exits, then propagate the original test exit code.
+            set +e
             ./gradlew connectedDebugAndroidTest -PwhisperAbis=x86_64 --info
+            test_exit=$?
+            adb logcat -b all -d > "$RUNNER_TEMP/android-emulator-logcat.txt"
+            echo "Saved emulator logcat to $RUNNER_TEMP/android-emulator-logcat.txt"
+            exit "$test_exit"
       - name: Upload instrumentation test reports
         if: always()
         uses: actions/upload-artifact@v4
