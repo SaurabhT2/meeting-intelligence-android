@@ -151,4 +151,5 @@ jobs:
             app/build/reports/androidTests/connected/**
             app/build/outputs/androidTest-results/connected/**
             app/build/diagnostics/**
+            ${{ runner.temp }}/android-emulator-logcat.txt
           if-no-files-found: warn
