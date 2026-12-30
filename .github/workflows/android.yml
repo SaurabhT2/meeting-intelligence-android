@@ -105,9 +105,9 @@ jobs:
           if len(matches) != 1:
               raise SystemExit(f"Expected exactly one whisperlib abiFilters declaration; found {len(matches)}.")
           source = pattern.sub(r"\1abiFilters 'x86_64'", source)
-          if not re.search(r"(?m)^\s*ndkVersion\s+['\\"]28\.0\.13004108['\\"]", source):
+          if not any(line.strip().startswith('ndkVersion') and '28.0.13004108' in line for line in source.splitlines()):
               raise SystemExit("Whisper NDK 28 pin was not applied.")
-          if not re.search(r"(?m)^\s*abiFilters\s+'x86_64'\s*$", source):
+          if not any(line.strip() == "abiFilters 'x86_64'" for line in source.splitlines()):
               raise SystemExit("Whisper ABI pin to x86_64 was not applied.")
           path.write_text(source)
           print("Verified Whisper NDK 28.0.13004108 and x86_64 ABI configuration.")
