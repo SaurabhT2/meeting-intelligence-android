@@ -131,9 +131,23 @@ jobs:
             adb shell cmd package list packages >/dev/null
             adb shell df -h /data
             adb shell dumpsys meminfo
-            # Let the lean system image settle before launching instrumentation.
-            sleep 45
+            # This acceptance suite covers auth and entry UI only; it does not
+            # require radios. The hosted AOSP image repeatedly crashes its
+            # Bluetooth stack, creating system-server load and intermittent
+            # app-startup ANRs before JUnit can enumerate tests.
+            adb shell settings put global airplane_mode_on 1
+            adb shell am broadcast -a android.intent.action.AIRPLANE_MODE --ez state true
+            adb shell svc bluetooth disable || true
+            adb shell svc wifi disable || true
+            adb shell svc data disable || true
+            sleep 15
             adb shell am wait-for-broadcast-idle || true
+            echo "Radio state after CI isolation:"
+            adb shell settings get global airplane_mode_on
+            adb shell settings get global bluetooth_on
+            adb shell dumpsys activity processes | head -80
+            # Let the lean system image settle before launching instrumentation.
+            sleep 30
             # Preserve device-side crash evidence even when instrumentation fails.
             # Capture logcat after Gradle exits, then propagate the original test exit code.
             bash -c 'set +e; ./gradlew connectedDebugAndroidTest -PwhisperAbis=x86_64 --info; test_exit=$?; adb logcat -b all -d > "$RUNNER_TEMP/android-emulator-logcat.txt"; echo "Saved emulator logcat to $RUNNER_TEMP/android-emulator-logcat.txt"; exit "$test_exit"'
