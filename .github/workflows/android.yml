@@ -135,10 +135,17 @@ jobs:
             # Use AndroidX Test/UTP's default output directory; avoid the flaky
             # /sdcard/Download FUSE mount on software-rendered hosted emulators.
             mkdir -p app/build/diagnostics
+            # Keep a live logcat stream: instrumentation can crash its process before
+            # Gradle's post-test adb collection runs, so preserve the failure evidence.
+            adb logcat -c
+            adb logcat -v threadtime -b all > app/build/diagnostics/emulator-logcat-live.txt 2>&1 &
+            logcat_pid=$!
             set +e
             ./gradlew connectedDebugAndroidTest -PwhisperAbis=x86_64 --info
             test_exit=$?
-            adb logcat -d -b all -t 6000 > app/build/diagnostics/emulator-logcat.txt 2>&1
+            kill "$logcat_pid" >/dev/null 2>&1
+            wait "$logcat_pid" >/dev/null 2>&1
+            adb logcat -d -b all -t 12000 > app/build/diagnostics/emulator-logcat-final.txt 2>&1
             adb shell dumpsys activity processes > app/build/diagnostics/activity-processes.txt 2>&1
             adb shell dumpsys package com.saurabhtiwari.voicetranscriber > app/build/diagnostics/app-package.txt 2>&1
             exit "$test_exit"
