@@ -48,11 +48,10 @@ jobs:
           if-no-files-found: error
 
   emulator-acceptance:
-    # Use a lean AOSP image on a hosted Intel macOS runner. The Google APIs
-    # image was still starting background services during instrumentation,
-    # causing app-startup ANRs before the first test could be enumerated.
+    # Run the x86_64 emulator on Linux/KVM. Avoid the macOS host path that
+    # showed repeated ADB disconnects and system-service stalls in runs 424-425.
     needs: build
-    runs-on: macos-15-intel
+    runs-on: ubuntu-24.04
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
@@ -74,7 +73,7 @@ jobs:
           ndk="$ANDROID_HOME/ndk/28.0.13004108"
           test -f "$ndk/source.properties"
           grep -Fq 'Pkg.Revision = 28.0.13004108' "$ndk/source.properties"
-          ndk_bin="$ndk/toolchains/llvm/prebuilt/darwin-x86_64/bin"
+          ndk_bin="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
           test -x "$ndk_bin/clang++"
           test -x "$ndk_bin/ld.lld"
           echo "$ndk_bin" >> "$GITHUB_PATH"
@@ -121,36 +120,81 @@ jobs:
           target: default
           arch: x86_64
           profile: pixel_6
-          emulator-options: -no-window -gpu auto -no-snapshot -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
           emulator-boot-timeout: 900
-          cores: 4
+          cores: 2
           script: |
-            adb wait-for-device
-            test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
-            adb shell cmd package list packages >/dev/null
+            set -uo pipefail
+            echo "Emulator host: Linux x86_64 / GitHub-hosted runner"
+            adb devices -l
+            ready=0
+            for attempt in $(seq 1 120); do
+              state="$(adb get-state 2>/dev/null || true)"
+              if [ "$state" = "device" ]; then
+                boot="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r' || true)"
+                if [ "$boot" = "1" ]; then
+                  ready=1
+                  break
+                fi
+              fi
+              sleep 5
+            done
+            if [ "$ready" -ne 1 ]; then
+              echo "::error::Emulator did not reach ADB-online and sys.boot_completed=1 within 10 minutes."
+              adb devices -l || true
+              adb get-state || true
+              timeout 30s adb logcat -b all -d | tail -300 || true
+              exit 70
+            fi
+            echo "Emulator is ADB-online and boot-complete."
+            adb shell getprop ro.build.fingerprint
+            adb shell getprop ro.build.version.sdk
             adb shell df -h /data
-            adb shell dumpsys meminfo
-            # This acceptance suite covers auth and entry UI only; it does not
-            # require radios. The hosted AOSP image repeatedly crashes its
-            # Bluetooth stack, creating system-server load and intermittent
-            # app-startup ANRs before JUnit can enumerate tests.
-            adb shell settings put global airplane_mode_on 1
-            adb shell am broadcast -a android.intent.action.AIRPLANE_MODE --ez state true
-            adb shell svc bluetooth disable || true
-            adb shell svc wifi disable || true
-            adb shell svc data disable || true
-            sleep 15
-            adb shell am wait-for-broadcast-idle || true
-            echo "Radio state after CI isolation:"
-            adb shell settings get global airplane_mode_on
-            adb shell settings get global bluetooth_on
-            adb shell dumpsys activity processes | head -80
-            # Let the lean system image settle before launching instrumentation.
-            sleep 30
-            # Preserve device-side crash evidence even when instrumentation fails.
-            # Capture logcat after Gradle exits, then propagate the original test exit code.
-            bash -c 'set +e; ./gradlew connectedDebugAndroidTest -PwhisperAbis=x86_64 --info; test_exit=$?; adb logcat -b all -d > "$RUNNER_TEMP/android-emulator-logcat.txt"; echo "Saved emulator logcat to $RUNNER_TEMP/android-emulator-logcat.txt"; exit "$test_exit"'
+            # Do not mutate radios or run expensive dumpsys calls before JUnit.
+            # Keep the Gradle exit code authoritative; diagnostics must not mask it.
+            set +e
+            ./gradlew connectedDebugAndroidTest -PwhisperAbis=x86_64 --no-daemon --stacktrace
+            test_exit=$?
+            timeout 30s adb logcat -b all -d > "$RUNNER_TEMP/android-emulator-logcat.txt" 2>/dev/null
+            logcat_exit=$?
+            if [ "$logcat_exit" -ne 0 ]; then
+              echo "Logcat capture unavailable (exit $logcat_exit); preserving test exit $test_exit."
+            else
+              echo "Saved emulator logcat to $RUNNER_TEMP/android-emulator-logcat.txt"
+            fi
+            exit "$test_exit"
+      - name: Verify all nine instrumentation tests executed
+        if: success()
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import sys
+          import xml.etree.ElementTree as ET
+
+          root = Path("app/build/outputs/androidTest-results/connected")
+          reports = list(root.rglob("*.xml")) if root.exists() else []
+          if not reports:
+              raise SystemExit("No connected Android instrumentation JUnit XML reports were produced.")
+
+          totals = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0}
+          for report in reports:
+              try:
+                  node = ET.parse(report).getroot()
+              except ET.ParseError as exc:
+                  raise SystemExit(f"Invalid JUnit XML {report}: {exc}")
+              if node.tag == "testsuite":
+                  for key in totals:
+                      totals[key] += int(node.attrib.get(key, 0))
+              elif node.tag == "testsuites":
+                  for key in totals:
+                      totals[key] += int(node.attrib.get(key, 0))
+          print("Instrumentation JUnit totals:", totals)
+          if totals["tests"] != 9 or any(totals[k] != 0 for k in ("failures", "errors", "skipped")):
+              raise SystemExit("Acceptance requires exactly 9 executed tests and zero failures, errors or skips.")
+          PY
       - name: Upload instrumentation test reports
         if: always()
         uses: actions/upload-artifact@v4
