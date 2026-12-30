@@ -30,10 +30,6 @@ android {
         versionCode = 6
         versionName = "1.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // UTP's default /sdcard/Android/media path is not shell-writable on the API 36
-        // hosted emulator. Keep test artifacts in the shell-writable Download directory.
-        testInstrumentationRunnerArguments["additionalTestOutputDir"] =
-            "/sdcard/Download/meeting-workspace-test-output"
         ndk { abiFilters += whisperAbis }
         buildConfigField("String", "SUPABASE_URL", "\"${prop("SUPABASE_URL", "https://nxkooahxizfbqgrsnvjd.supabase.co")}\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"${prop("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_koyJPGKQ2uWe_wO_KHBQ0A_od49hFdP")}\"")
