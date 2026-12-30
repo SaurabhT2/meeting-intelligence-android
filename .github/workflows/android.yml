@@ -78,7 +78,7 @@ jobs:
           test -x "$ndk_bin/clang++"
           test -x "$ndk_bin/ld.lld"
           echo "$ndk_bin" >> "$GITHUB_PATH"
-          printf 'int main() { return 0; }\\n' > "$RUNNER_TEMP/ndk-linker-smoke.cpp"
+          printf 'int main() { return 0; }\n' > "$RUNNER_TEMP/ndk-linker-smoke.cpp"
           "$ndk_bin/clang++" --target=aarch64-linux-android26 "$RUNNER_TEMP/ndk-linker-smoke.cpp" -o "$RUNNER_TEMP/ndk-linker-smoke" -Wl,--no-rosegment -Wl,--no-undefined-version
           echo "Verified pinned NDK 28.0.13004108 and Android linker hardening flags."
       - name: Prepare Whisper native build for x86_64 emulator
@@ -100,14 +100,14 @@ jobs:
               source = source.replace(old_ndk, new_ndk)
           elif new_ndk not in source:
               raise SystemExit("Whisper NDK declaration changed unexpectedly; refusing an unverified native build.")
-          pattern = re.compile(r"(?m)^(\\s*)abiFilters\\s+.*$")
+          pattern = re.compile(r"(?m)^(\s*)abiFilters\s+.*$")
           matches = list(pattern.finditer(source))
           if len(matches) != 1:
               raise SystemExit(f"Expected exactly one whisperlib abiFilters declaration; found {len(matches)}.")
-          source = pattern.sub(r"\\1abiFilters 'x86_64'", source)
-          if not re.search(r"(?m)^\\s*ndkVersion\\s+['\\\"]28\\.0\\.13004108['\\\"]", source):
+          source = pattern.sub(r"\1abiFilters 'x86_64'", source)
+          if not re.search(r"(?m)^\s*ndkVersion\s+['\\"]28\.0\.13004108['\\"]", source):
               raise SystemExit("Whisper NDK 28 pin was not applied.")
-          if not re.search(r"(?m)^\\s*abiFilters\\s+'x86_64'\\s*$", source):
+          if not re.search(r"(?m)^\s*abiFilters\s+'x86_64'\s*$", source):
               raise SystemExit("Whisper ABI pin to x86_64 was not applied.")
           path.write_text(source)
           print("Verified Whisper NDK 28.0.13004108 and x86_64 ABI configuration.")
@@ -127,7 +127,7 @@ jobs:
           cores: 4
           script: |
             adb wait-for-device
-            test "$(adb shell getprop sys.boot_completed | tr -d '\\r')" = "1"
+            test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
             adb shell cmd package list packages >/dev/null
             adb shell df -h /data
             adb shell dumpsys meminfo
