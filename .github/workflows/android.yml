@@ -136,12 +136,7 @@ jobs:
             adb shell am wait-for-broadcast-idle || true
             # Preserve device-side crash evidence even when instrumentation fails.
             # Capture logcat after Gradle exits, then propagate the original test exit code.
-            set +e
-            ./gradlew connectedDebugAndroidTest -PwhisperAbis=x86_64 --info
-            test_exit=$?
-            adb logcat -b all -d > "$RUNNER_TEMP/android-emulator-logcat.txt"
-            echo "Saved emulator logcat to $RUNNER_TEMP/android-emulator-logcat.txt"
-            exit "$test_exit"
+            bash -c 'set +e; ./gradlew connectedDebugAndroidTest -PwhisperAbis=x86_64 --info; test_exit=$?; adb logcat -b all -d > "$RUNNER_TEMP/android-emulator-logcat.txt"; echo "Saved emulator logcat to $RUNNER_TEMP/android-emulator-logcat.txt"; exit "$test_exit"'
       - name: Upload instrumentation test reports
         if: always()
         uses: actions/upload-artifact@v4
