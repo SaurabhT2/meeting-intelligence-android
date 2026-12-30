@@ -135,7 +135,16 @@ jobs:
             adb shell cmd package list packages >/dev/null
             adb shell df -h /data
             adb shell dumpsys meminfo
+            adb shell mkdir -p /sdcard/Download/meeting-workspace-test-output
+            adb shell test -d /sdcard/Download/meeting-workspace-test-output
+            mkdir -p app/build/diagnostics
+            set +e
             ./gradlew connectedDebugAndroidTest -PwhisperAbis=x86_64 --info
+            test_exit=$?
+            adb logcat -d -b all -t 6000 > app/build/diagnostics/emulator-logcat.txt 2>&1
+            adb shell dumpsys activity processes > app/build/diagnostics/activity-processes.txt 2>&1
+            adb shell dumpsys package com.saurabhtiwari.voicetranscriber > app/build/diagnostics/app-package.txt 2>&1
+            exit "$test_exit"
       - name: Upload instrumentation test reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -144,4 +153,5 @@ jobs:
           path: |
             app/build/reports/androidTests/connected/**
             app/build/outputs/androidTest-results/connected/**
+            app/build/diagnostics/**
           if-no-files-found: warn
