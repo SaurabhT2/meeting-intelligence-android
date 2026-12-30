@@ -135,8 +135,8 @@ jobs:
             adb shell cmd package list packages >/dev/null
             adb shell df -h /data
             adb shell dumpsys meminfo
-            adb shell mkdir -p /sdcard/Download/meeting-workspace-test-output
-            adb shell test -d /sdcard/Download/meeting-workspace-test-output
+            # Use AndroidX Test/UTP's default output directory; avoid the flaky
+            # /sdcard/Download FUSE mount on software-rendered hosted emulators.
             mkdir -p app/build/diagnostics
             set +e
             ./gradlew connectedDebugAndroidTest -PwhisperAbis=x86_64 --info
