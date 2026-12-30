@@ -16,7 +16,7 @@ concurrency:
 jobs:
   build:
     # Hosted runner owns deterministic build and static validation.
-    runs-on: ubuntu-24.04
+    runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -73,7 +73,7 @@ jobs:
           ndk="$ANDROID_HOME/ndk/28.0.13004108"
           test -f "$ndk/source.properties"
           grep -Fq 'Pkg.Revision = 28.0.13004108' "$ndk/source.properties"
-          ndk_bin="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          ndk_bin="$ndk/toolchains/llvm/prebuilt/darwin-x86_64/bin"
           test -x "$ndk_bin/clang++"
           test -x "$ndk_bin/ld.lld"
           echo "$ndk_bin" >> "$GITHUB_PATH"
@@ -120,7 +120,7 @@ jobs:
           target: default
           arch: x86_64
           profile: pixel_6
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu auto -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
           emulator-boot-timeout: 900
           cores: 2
