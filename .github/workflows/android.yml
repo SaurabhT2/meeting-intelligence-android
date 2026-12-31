@@ -16,7 +16,7 @@ concurrency:
 jobs:
   build:
     # Hosted runner owns deterministic build and static validation.
-    runs-on: ubuntu-24.04
+    runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -48,291 +48,125 @@ jobs:
           if-no-files-found: error
 
   emulator-acceptance:
-    # Samvad is the owner-controlled Windows runner with the local API 36 AVD.
-    # Never execute pull-request events on this self-hosted machine. This
-    # callback-fix branch is explicitly owner-controlled for emulator validation.
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/phase1-6-consolidated' || github.ref == 'refs/heads/feature/phase4-5-executive-memory-agents' || github.ref == 'refs/heads/feature/phase6-contextual-location-intelligence' || github.ref == 'refs/heads/fix/android-callback-activityscenario-intent')
+    # Use the same macOS Intel host family as the previously successful
+    # 9/9 instrumentation runs. Linux hosted runners lack the required
+    # hardware acceleration in this workflow configuration.
     needs: build
-    runs-on: [self-hosted, Windows, X64]
-    timeout-minutes: 60
-    # Git for Windows otherwise fails to checkout long paths in the recursive
-    # whisper.cpp submodule on the Samvad runner. Environment-based Git config
-    # is inherited by actions/checkout before any workflow step can run.
-    env:
-      GIT_CONFIG_COUNT: "1"
-      GIT_CONFIG_KEY_0: core.longpaths
-      GIT_CONFIG_VALUE_0: "true"
+    runs-on: macos-15-intel
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: "platform-tools"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
-      - name: Configure Samvad Android SDK
-        shell: pwsh
-        run: |
-          $sdk = Join-Path $env:LOCALAPPDATA 'Android\Sdk'
-          if (!(Test-Path "$sdk\platform-tools\adb.exe")) {
-            throw "Android SDK platform-tools not found at $sdk"
-          }
-          "ANDROID_HOME=$sdk" | Out-File -FilePath $env:GITHUB_ENV -Append
-          "ANDROID_SDK_ROOT=$sdk" | Out-File -FilePath $env:GITHUB_ENV -Append
-          "$sdk\platform-tools" | Out-File -FilePath $env:GITHUB_PATH -Append
-          "$sdk\emulator" | Out-File -FilePath $env:GITHUB_PATH -Append
-          "$sdk\cmdline-tools\latest\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools"
       - name: Install and verify pinned Android toolchain
-        shell: pwsh
+        shell: bash
         run: |
-          $sdk = $env:ANDROID_HOME
-          $sdkmanagerCandidates = @(
-            (Join-Path $sdk 'cmdline-tools\latest\bin\sdkmanager.bat'),
-            (Join-Path $sdk 'tools\bin\sdkmanager.bat')
-          )
-          $sdkmanager = $sdkmanagerCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
-          if (!$sdkmanager) {
-            $sdkmanager = Get-ChildItem (Join-Path $sdk 'cmdline-tools') -Filter 'sdkmanager.bat' -Recurse -ErrorAction SilentlyContinue |
-              Select-Object -ExpandProperty FullName -First 1
-          }
-          if (!$sdkmanager) { throw "Android sdkmanager.bat is missing; refusing to use an unverified preinstalled NDK." }
-
-          & $sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "ndk;28.0.13004108" "cmake;3.22.1"
-          if ($LASTEXITCODE -ne 0) { throw "sdkmanager failed with exit code $LASTEXITCODE" }
-
-          $ndk = Join-Path $sdk 'ndk\28.0.13004108'
-          $sourceProperties = Join-Path $ndk 'source.properties'
-          if (!(Test-Path $sourceProperties)) { throw "Pinned NDK 28.0.13004108 was not installed at $ndk" }
-          $revisionLine = Select-String -Path $sourceProperties -Pattern '^Pkg.Revision\s*=' | Select-Object -First 1
-          $revision = ($revisionLine.Line -split '=', 2)[1].Trim()
-          if ($revision -ne '28.0.13004108') { throw "Expected NDK 28.0.13004108 but found '$revision'." }
-          Write-Host "Verified Android NDK $revision at $ndk"
-
-          # The self-hosted runner keeps its SDK between jobs. Validate the
-          # actual ELF linker flags required by Android API 26; source.properties
-          # alone cannot detect a stale or damaged NDK payload.
-          $ndkBin = Join-Path $ndk 'toolchains\llvm\prebuilt\windows-x86_64\bin'
-          # GitHub Actions steps use separate processes. Persist the NDK linker
-          # directory so the later Gradle/CMake step resolves this exact ld.lld.
-          "$ndkBin" | Out-File -FilePath $env:GITHUB_PATH -Append
-          $clang = Join-Path $ndkBin 'clang++.exe'
-          $probeSource = Join-Path $env:TEMP 'ndk-linker-smoke.cpp'
-          $probeOutput = Join-Path $env:TEMP 'ndk-linker-smoke'
-          Set-Content -Path $probeSource -Value 'int main() { return 0; }'
-          $env:PATH = "$ndkBin;$env:PATH"
-          & $clang '--target=aarch64-linux-android26' $probeSource '-o' $probeOutput '-Wl,--no-rosegment' '-Wl,--no-undefined-version'
-          if ($LASTEXITCODE -ne 0) {
-            Write-Warning "Pinned NDK linker smoke test failed; reinstalling the exact NDK package once."
-            & $sdkmanager --uninstall "ndk;28.0.13004108"
-            if ($LASTEXITCODE -ne 0) { throw "Could not uninstall the existing NDK 28.0.13004108 package." }
-            & $sdkmanager --install "ndk;28.0.13004108"
-            if ($LASTEXITCODE -ne 0) { throw "Could not reinstall NDK 28.0.13004108." }
-            $ndkBin = Join-Path $ndk 'toolchains\llvm\prebuilt\windows-x86_64\bin'
-            $clang = Join-Path $ndkBin 'clang++.exe'
-            $env:PATH = "$ndkBin;$env:PATH"
-            & $clang '--target=aarch64-linux-android26' $probeSource '-o' $probeOutput '-Wl,--no-rosegment' '-Wl,--no-undefined-version'
-            if ($LASTEXITCODE -ne 0) { throw "Fresh NDK 28.0.13004108 still rejects Android linker flags; refusing to weaken linker hardening." }
-          }
-          Write-Host "NDK linker smoke test passed with --no-rosegment and --no-undefined-version."
-      - name: Diagnose NDK linker resolution
-        shell: pwsh
+          set -euo pipefail
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;28.0.13004108" "cmake;3.22.1"
+          ndk="$ANDROID_HOME/ndk/28.0.13004108"
+          test -f "$ndk/source.properties"
+          grep -Fq 'Pkg.Revision = 28.0.13004108' "$ndk/source.properties"
+          ndk_bin="$ndk/toolchains/llvm/prebuilt/darwin-x86_64/bin"
+          test -x "$ndk_bin/clang++"
+          test -x "$ndk_bin/ld.lld"
+          echo "$ndk_bin" >> "$GITHUB_PATH"
+          printf 'int main() { return 0; }\n' > "$RUNNER_TEMP/ndk-linker-smoke.cpp"
+          "$ndk_bin/clang++" --target=aarch64-linux-android26 "$RUNNER_TEMP/ndk-linker-smoke.cpp" -o "$RUNNER_TEMP/ndk-linker-smoke" -Wl,--no-rosegment -Wl,--no-undefined-version
+          echo "Verified pinned NDK 28.0.13004108 and Android linker hardening flags."
+      - name: Prepare Whisper native build for x86_64 emulator
+        shell: bash
         run: |
-          $ndkBin = Join-Path $env:ANDROID_HOME 'ndk\28.0.13004108\toolchains\llvm\prebuilt\windows-x86_64\bin'
-          $clang = Join-Path $ndkBin 'clang++.exe'
-          $lld = Join-Path $ndkBin 'ld.lld.exe'
-          if (!(Test-Path $clang)) { throw "NDK clang++ missing: $clang" }
-          if (!(Test-Path $lld)) { throw "NDK ld.lld missing: $lld" }
-          # Make the pinned NDK tools discoverable by clang's driver and the diagnostic.
-          $env:PATH = "$ndkBin;$env:PATH"
-          Write-Host "NDK bin: $ndkBin"
-          Write-Host 'PATH linker resolution after prepending the pinned NDK:'
-          $linkerCommands = Get-Command ld.lld.exe -All -ErrorAction SilentlyContinue
-          if (!$linkerCommands) { throw "ld.lld.exe was not discoverable after adding $ndkBin to PATH" }
-          $linkerCommands | Format-List Source,Path,Version
-          Write-Host 'NDK clang version:'
-          & $clang --version
-          Write-Host 'NDK bundled linker version:'
-          & $lld --version
-          Write-Host 'Clang driver linker selection for Android API 26:'
-          & $clang '-###' '--target=aarch64-linux-android26' '-x' 'c++' 'NUL' '-o' (Join-Path $env:TEMP 'ndk-linker-probe.exe') '-Wl,--no-rosegment' '-Wl,--no-undefined-version' 2>&1
-          if ($LASTEXITCODE -ne 0) { throw "NDK linker diagnostic failed with exit code $LASTEXITCODE" }
-      - name: Clear stale Whisper native build configuration
-        shell: pwsh
+          set -euo pipefail
+          whisper_gradle="third_party/whisper.cpp/examples/whisper.android/lib/build.gradle"
+          test -f "$whisper_gradle"
+          python3 - "$whisper_gradle" <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+
+          path = Path(sys.argv[1])
+          source = path.read_text()
+          old_ndk = 'ndkVersion "25.2.9519653"'
+          new_ndk = 'ndkVersion "28.0.13004108"'
+          if old_ndk in source:
+              source = source.replace(old_ndk, new_ndk)
+          elif new_ndk not in source:
+              raise SystemExit("Whisper NDK declaration changed unexpectedly; refusing an unverified native build.")
+          pattern = re.compile(r"(?m)^(\s*)abiFilters\s+.*$")
+          matches = list(pattern.finditer(source))
+          if len(matches) != 1:
+              raise SystemExit(f"Expected exactly one whisperlib abiFilters declaration; found {len(matches)}.")
+          source = pattern.sub(r"\1abiFilters 'x86_64'", source)
+          if not any(line.strip().startswith('ndkVersion') and '28.0.13004108' in line for line in source.splitlines()):
+              raise SystemExit("Whisper NDK 28 pin was not applied.")
+          if not any(line.strip() == "abiFilters 'x86_64'" for line in source.splitlines()):
+              raise SystemExit("Whisper ABI pin to x86_64 was not applied.")
+          path.write_text(source)
+          print("Verified Whisper NDK 28.0.13004108 and x86_64 ABI configuration.")
+          PY
+      - name: Prebuild instrumentation APKs
+        run: ./gradlew assembleDebug assembleDebugAndroidTest -PwhisperAbis=x86_64
+      - name: Run Android API 35 instrumentation acceptance
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu auto -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          emulator-boot-timeout: 900
+          cores: 2
+          # Run the complete script in one Bash process; the emulator action otherwise
+          # invokes individual lines separately, breaking loops and conditionals.
+          script: bash -c "$(printf '%s' 'c2V0IC11byBwaXBlZmFpbAplY2hvICJFbXVsYXRvciBob3N0OiBtYWNPUyBJbnRlbCAvIEdpdEh1Yi1ob3N0ZWQgcnVubmVyIgphZGIgZGV2aWNlcyAtbApyZWFkeT0wCmZvciBhdHRlbXB0IGluICQoc2VxIDEgMTIwKTsgZG8KICBzdGF0ZT0iJChhZGIgZ2V0LXN0YXRlIDI+L2Rldi9udWxsIHx8IHRydWUpIgogIGlmIFsgIiRzdGF0ZSIgPSAiZGV2aWNlIiBdOyB0aGVuCiAgICBib290PSIkKGFkYiBzaGVsbCBnZXRwcm9wIHN5cy5ib290X2NvbXBsZXRlZCAyPi9kZXYvbnVsbCB8IHRyIC1kICdccicgfHwgdHJ1ZSkiCiAgICBpZiBbICIkYm9vdCIgPSAiMSIgXTsgdGhlbgogICAgICByZWFkeT0xCiAgICAgIGJyZWFrCiAgICBmaQogIGZpCiAgc2xlZXAgNQpkb25lCmlmIFsgIiRyZWFkeSIgLW5lIDEgXTsgdGhlbgogIGVjaG8gIjo6ZXJyb3I6OkVtdWxhdG9yIGRpZCBub3QgcmVhY2ggQURCLW9ubGluZSBhbmQgc3lzLmJvb3RfY29tcGxldGVkPTEgd2l0aGluIDEwIG1pbnV0ZXMuIgogIGFkYiBkZXZpY2VzIC1sIHx8IHRydWUKICBhZGIgZ2V0LXN0YXRlIHx8IHRydWUKICB0aW1lb3V0IDMwcyBhZGIgbG9nY2F0IC1iIGFsbCAtZCB8IHRhaWwgLTMwMCB8fCB0cnVlCiAgZXhpdCA3MApmaQplY2hvICJFbXVsYXRvciBpcyBBREItb25saW5lIGFuZCBib290LWNvbXBsZXRlLiIKYWRiIHNoZWxsIGdldHByb3Agcm8uYnVpbGQuZmluZ2VycHJpbnQKYWRiIHNoZWxsIGdldHByb3Agcm8uYnVpbGQudmVyc2lvbi5zZGsKYWRiIHNoZWxsIGRmIC1oIC9kYXRhCiMgRG8gbm90IG11dGF0ZSByYWRpb3Mgb3IgcnVuIGV4cGVuc2l2ZSBkdW1wc3lzIGNhbGxzIGJlZm9yZSBKVW5pdC4KIyBLZWVwIHRoZSBHcmFkbGUgZXhpdCBjb2RlIGF1dGhvcml0YXRpdmU7IGRpYWdub3N0aWNzIG11c3Qgbm90IG1hc2sgaXQuCnNldCArZQouL2dyYWRsZXcgY29ubmVjdGVkRGVidWdBbmRyb2lkVGVzdCAtUHdoaXNwZXJBYmlzPXg4Nl82NCAtLW5vLWRhZW1vbiAtLXN0YWNrdHJhY2UKdGVzdF9leGl0PSQ/CnRpbWVvdXQgMzBzIGFkYiBsb2djYXQgLWIgYWxsIC1kID4gIiRSVU5ORVJfVEVNUC9hbmRyb2lkLWVtdWxhdG9yLWxvZ2NhdC50eHQiIDI+L2Rldi9udWxsCmxvZ2NhdF9leGl0PSQ/CmlmIFsgIiRsb2djYXRfZXhpdCIgLW5lIDAgXTsgdGhlbgogIGVjaG8gIkxvZ2NhdCBjYXB0dXJlIHVuYXZhaWxhYmxlIChleGl0ICRsb2djYXRfZXhpdCk7IHByZXNlcnZpbmcgdGVzdCBleGl0ICR0ZXN0X2V4aXQuIgplbHNlCiAgZWNobyAiU2F2ZWQgZW11bGF0b3IgbG9nY2F0IHRvICRSVU5ORVJfVEVNUC9hbmRyb2lkLWVtdWxhdG9yLWxvZ2NhdC50eHQiCmZpCmV4aXQgIiR0ZXN0X2V4aXQiCg==' | base64 -D)"
+      - name: Verify all nine instrumentation tests executed
+        if: success()
+        shell: bash
         run: |
-          # The self-hosted runner persists its workspace. CMake caches retain
-          # the old NDK path even after Gradle's final evaluated ndkVersion changes.
-          $whisper = 'third_party/whisper.cpp/examples/whisper.android/lib'
-          $stalePaths = @(
-            (Join-Path $whisper '.cxx'),
-            (Join-Path $whisper 'build/intermediates/cxx'),
-            'app/.cxx',
-            'app/build/intermediates/cxx'
-          )
-          foreach ($path in $stalePaths) {
-            if (Test-Path $path) {
-              Remove-Item $path -Recurse -Force
-              Write-Host "Removed stale native build cache: $path"
-            }
-          }
-          $localProperties = 'local.properties'
-          if (Test-Path $localProperties) {
-            Write-Host 'Runner local.properties native-toolchain settings:'
-            Get-Content $localProperties | Where-Object { $_ -match '^\s*(ndk\.dir|sdk\.dir)\s*=' } |
-              ForEach-Object { Write-Host $_ }
-            $ndkOverride = Select-String -Path $localProperties -Pattern '^\s*ndk\.dir\s*='
-            if ($ndkOverride) {
-              $configuredNdk = ($ndkOverride.Line -split '=', 2)[1].Trim().Replace('\:', ':')
-              $expectedNdk = [System.IO.Path]::GetFullPath((Join-Path $env:ANDROID_HOME 'ndk\28.0.13004108'))
-              if ([System.IO.Path]::GetFullPath($configuredNdk) -ine $expectedNdk) {
-                throw "local.properties ndk.dir conflicts with pinned NDK. Expected '$expectedNdk', found '$configuredNdk'."
-              }
-            }
-          } else {
-            Write-Host 'Runner local.properties: absent (Android SDK/NDK paths must resolve from environment and Gradle DSL).'
-          }
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import sys
+          import xml.etree.ElementTree as ET
 
-          Write-Host 'App module ndkVersion declarations:'
-          Select-String -Path 'app/build.gradle.kts' -Pattern 'ndkVersion|abiFilters' |
-            ForEach-Object { Write-Host $_.Line }
-          Write-Host 'Whisper library ndkVersion declarations before pin enforcement:'
-          Select-String -Path (Join-Path $whisper 'build.gradle') -Pattern 'ndkVersion|abiFilters' |
-            ForEach-Object { Write-Host $_.Line }
+          root = Path("app/build/outputs/androidTest-results/connected")
+          reports = list(root.rglob("*.xml")) if root.exists() else []
+          if not reports:
+              raise SystemExit("No connected Android instrumentation JUnit XML reports were produced.")
 
-          # The upstream whisper.cpp submodule hard-codes NDK 25 in the
-          # whisperlib Android library module. Gradle's root-project override
-          # changes the reported DSL value too late for AGP's CMake arguments.
-          # Patch that declaration before Gradle configures the native build.
-          $whisperGradle = Join-Path $whisper 'build.gradle'
-          if (!(Test-Path $whisperGradle)) {
-            throw "Whisper Android library build.gradle not found: $whisperGradle"
-          }
-          $whisperBuild = Get-Content $whisperGradle -Raw
-          $oldNdk = 'ndkVersion "25.2.9519653"'
-          $newNdk = 'ndkVersion "28.0.13004108"'
-          if ($whisperBuild.Contains($oldNdk)) {
-            $whisperBuild = $whisperBuild.Replace($oldNdk, $newNdk)
-            Set-Content -Path $whisperGradle -Value $whisperBuild -NoNewline
-            Write-Host "Patched upstream whisperlib NDK declaration to 28.0.13004108"
-          } elseif (!$whisperBuild.Contains($newNdk)) {
-            throw "Whisper NDK declaration changed unexpectedly; refusing an unverified native build."
-          } else {
-            Write-Host "Whisper submodule already declares NDK 28.0.13004108"
-          }
-          if (!(Select-String -Path $whisperGradle -Pattern '^\s*ndkVersion\s+"28\.0\.13004108"')) {
-            throw "Whisper library NDK 28 pin was not applied."
-          }
-
-          # The upstream library has its own ABI filters; the app module's
-          # -PwhisperAbis property does not override this separate Android module.
-          # Keep the emulator acceptance build on x86_64, matching the app.
-          # The upstream library has its own ABI filters; the app module's
-          # -PwhisperAbis property does not override this separate Android module.
-          # Keep the emulator acceptance build on x86_64, matching the app.
-          $abiPattern = '(?m)^(\s*)abiFilters\s+.*$'
-          $abiMatches = [regex]::Matches($whisperBuild, $abiPattern)
-          if ($abiMatches.Count -ne 1) {
-            throw "Expected exactly one whisperlib abiFilters declaration; found $($abiMatches.Count). Refusing an ambiguous ABI patch."
-          }
-          if ($whisperBuild -notmatch "(?m)^\s*abiFilters\s+'x86_64'\s*$") {
-            $whisperBuild = [regex]::Replace($whisperBuild, $abiPattern, '$1abiFilters ''x86_64''')
-            Set-Content -Path $whisperGradle -Value $whisperBuild -NoNewline
-            Write-Host "Restricted whisperlib ABI filters to x86_64"
-          } else {
-            Write-Host "Whisper submodule already restricts ABI filters to x86_64"
-          }
-          $verifiedAbi = Select-String -Path $whisperGradle -Pattern "^\s*abiFilters\s+'x86_64'\s*$"
-          if (!$verifiedAbi) {
-            throw "whisperlib ABI pin to x86_64 was not applied."
-          }
-          Write-Host "Verified whisperlib ABI declaration: $($verifiedAbi.Line.Trim())"
-
-      - name: Boot or detect Samvad emulator and run instrumentation tests
-        shell: pwsh
-        run: |
-          $emulatorProcess = $null
-          $serial = $null
-          try {
-            $online = & adb devices | Select-String -Pattern '^emulator-\d+\s+device$' | Select-Object -First 1
-            if ($online) {
-              $serial = (($online.ToString() -split '\s+')[0])
-              Write-Host "Using already-running emulator $serial"
-            } else {
-              $avd = 'Medium_Phone_API_36.0'
-              $emulatorExe = Join-Path $env:ANDROID_HOME 'emulator\emulator.exe'
-              if (!(Test-Path $emulatorExe)) { throw "Android emulator executable not found: $emulatorExe" }
-              $avdList = & $emulatorExe -list-avds
-              if ($avdList -notcontains $avd) { throw "Required Samvad AVD '$avd' is not installed." }
-              $emulatorProcess = Start-Process -FilePath $emulatorExe -ArgumentList @('-avd', $avd, '-gpu', 'host', '-no-snapshot-load', '-no-window', '-no-audio', '-no-boot-anim') -PassThru
-              Write-Host "Started emulator process $($emulatorProcess.Id)"
-              $deadline = (Get-Date).AddMinutes(4)
-              while ((Get-Date) -lt $deadline) {
-                Start-Sleep -Seconds 5
-                $online = & adb devices | Select-String -Pattern '^emulator-\d+\s+device$' | Select-Object -First 1
-                if ($online) {
-                  $serial = (($online.ToString() -split '\s+')[0])
-                  break
-                }
-              }
-              if (!$serial) { throw "Samvad emulator did not become available through ADB within four minutes." }
-            }
-
-            $bootDeadline = (Get-Date).AddMinutes(4)
-            $booted = $false
-            while ((Get-Date) -lt $bootDeadline) {
-              $bootState = (& adb -s $serial shell getprop sys.boot_completed 2>$null | Out-String).Trim()
-              if ($bootState -eq '1') { $booted = $true; break }
-              Start-Sleep -Seconds 5
-            }
-            if (!$booted) { throw "Emulator $serial did not finish booting." }
-
-            & adb -s $serial shell settings put global window_animation_scale 0
-            & adb -s $serial shell settings put global transition_animation_scale 0
-            & adb -s $serial shell settings put global animator_duration_scale 0
-            $ndkBin = Join-Path $env:ANDROID_HOME 'ndk\28.0.13004108\toolchains\llvm\prebuilt\windows-x86_64\bin'
-            $expectedLinker = [System.IO.Path]::GetFullPath((Join-Path $ndkBin 'ld.lld.exe'))
-            $resolvedLinker = (Get-Command ld.lld.exe -ErrorAction Stop).Source
-            Write-Host "CMake linker resolution: $resolvedLinker"
-            if ([System.IO.Path]::GetFullPath($resolvedLinker) -ine $expectedLinker) {
-              throw "Gradle/CMake would not resolve the pinned NDK linker. Expected '$expectedLinker', found '$resolvedLinker'."
-            }
-            Write-Host 'Running connectedDebugAndroidTest with Gradle --info to capture the effective CMake/NDK arguments.'
-            Write-Host "Requested Whisper ABI: x86_64"
-            & .\gradlew.bat connectedDebugAndroidTest -PwhisperAbis=x86_64 --info
-            $gradleExitCode = $LASTEXITCODE
-            if ($gradleExitCode -ne 0) {
-              throw "Instrumentation tests failed with original Gradle exit code $gradleExitCode"
-            }
-          }
-          finally {
-            # Cleanup is best-effort and must never replace the Gradle/test failure.
-            if ($emulatorProcess) {
-              if ($serial) {
-                try {
-                  & adb -s $serial emu kill
-                  $adbKillExitCode = $LASTEXITCODE
-                  if ($adbKillExitCode -ne 0) {
-                    Write-Warning "adb emu kill returned $adbKillExitCode; stopping the launched emulator process."
-                    Stop-Process -Id $emulatorProcess.Id -Force -ErrorAction SilentlyContinue
-                  }
-                } catch {
-                  Write-Warning "Could not stop emulator through ADB: $($_.Exception.Message)"
-                  Stop-Process -Id $emulatorProcess.Id -Force -ErrorAction SilentlyContinue
-                }
-              } else {
-                Stop-Process -Id $emulatorProcess.Id -Force -ErrorAction SilentlyContinue
-              }
-            }
-          }
+          totals = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0}
+          for report in reports:
+              try:
+                  node = ET.parse(report).getroot()
+              except ET.ParseError as exc:
+                  raise SystemExit(f"Invalid JUnit XML {report}: {exc}")
+              if node.tag == "testsuite":
+                  for key in totals:
+                      totals[key] += int(node.attrib.get(key, 0))
+              elif node.tag == "testsuites":
+                  for key in totals:
+                      totals[key] += int(node.attrib.get(key, 0))
+          print("Instrumentation JUnit totals:", totals)
+          if totals["tests"] != 9 or any(totals[k] != 0 for k in ("failures", "errors", "skipped")):
+              raise SystemExit("Acceptance requires exactly 9 executed tests and zero failures, errors or skips.")
+          PY
       - name: Upload instrumentation test reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: samvad-android-emulator-test-reports
+          name: github-hosted-android-emulator-test-reports
           path: |
             app/build/reports/androidTests/connected/**
             app/build/outputs/androidTest-results/connected/**
+            app/build/diagnostics/**
+            ${{ runner.temp }}/android-emulator-logcat.txt
           if-no-files-found: warn

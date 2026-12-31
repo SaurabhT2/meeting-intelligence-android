@@ -55,7 +55,7 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Point release builds at the production API with -PRELEASE_API_BASE_URL=https://...
-            buildConfigField("String", "API_BASE_URL", "\"${releaseApiBaseUrl}\"")
+        buildConfigField("String", "API_BASE_URL", "\"${apiBaseUrl}\"")
             signingConfig = signingConfigs.getByName("release").takeIf { it.storeFile != null }
         }
     }
