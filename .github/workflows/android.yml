@@ -125,46 +125,9 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 900
           cores: 2
-          script: |
-            set -uo pipefail
-            echo "Emulator host: macOS Intel / GitHub-hosted runner"
-            adb devices -l
-            ready=0
-            for attempt in $(seq 1 120); do
-              state="$(adb get-state 2>/dev/null || true)"
-              if [ "$state" = "device" ]; then
-                boot="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
-                if [ "$boot" = "1" ]; then
-                  ready=1
-                  break
-                fi
-              fi
-              sleep 5
-            done
-            if [ "$ready" -ne 1 ]; then
-              echo "::error::Emulator did not reach ADB-online and sys.boot_completed=1 within 10 minutes."
-              adb devices -l || true
-              adb get-state || true
-              timeout 30s adb logcat -b all -d | tail -300 || true
-              exit 70
-            fi
-            echo "Emulator is ADB-online and boot-complete."
-            adb shell getprop ro.build.fingerprint
-            adb shell getprop ro.build.version.sdk
-            adb shell df -h /data
-            # Do not mutate radios or run expensive dumpsys calls before JUnit.
-            # Keep the Gradle exit code authoritative; diagnostics must not mask it.
-            set +e
-            ./gradlew connectedDebugAndroidTest -PwhisperAbis=x86_64 --no-daemon --stacktrace
-            test_exit=$?
-            timeout 30s adb logcat -b all -d > "$RUNNER_TEMP/android-emulator-logcat.txt" 2>/dev/null
-            logcat_exit=$?
-            if [ "$logcat_exit" -ne 0 ]; then
-              echo "Logcat capture unavailable (exit $logcat_exit); preserving test exit $test_exit."
-            else
-              echo "Saved emulator logcat to $RUNNER_TEMP/android-emulator-logcat.txt"
-            fi
-            exit "$test_exit"
+          # Run the complete script in one Bash process; the emulator action otherwise
+          # invokes individual lines separately, breaking loops and conditionals.
+          script: bash -c "$(printf '%s' 'c2V0IC11byBwaXBlZmFpbAplY2hvICJFbXVsYXRvciBob3N0OiBtYWNPUyBJbnRlbCAvIEdpdEh1Yi1ob3N0ZWQgcnVubmVyIgphZGIgZGV2aWNlcyAtbApyZWFkeT0wCmZvciBhdHRlbXB0IGluICQoc2VxIDEgMTIwKTsgZG8KICBzdGF0ZT0iJChhZGIgZ2V0LXN0YXRlIDI+L2Rldi9udWxsIHx8IHRydWUpIgogIGlmIFsgIiRzdGF0ZSIgPSAiZGV2aWNlIiBdOyB0aGVuCiAgICBib290PSIkKGFkYiBzaGVsbCBnZXRwcm9wIHN5cy5ib290X2NvbXBsZXRlZCAyPi9kZXYvbnVsbCB8IHRyIC1kICdccicgfHwgdHJ1ZSkiCiAgICBpZiBbICIkYm9vdCIgPSAiMSIgXTsgdGhlbgogICAgICByZWFkeT0xCiAgICAgIGJyZWFrCiAgICBmaQogIGZpCiAgc2xlZXAgNQpkb25lCmlmIFsgIiRyZWFkeSIgLW5lIDEgXTsgdGhlbgogIGVjaG8gIjo6ZXJyb3I6OkVtdWxhdG9yIGRpZCBub3QgcmVhY2ggQURCLW9ubGluZSBhbmQgc3lzLmJvb3RfY29tcGxldGVkPTEgd2l0aGluIDEwIG1pbnV0ZXMuIgogIGFkYiBkZXZpY2VzIC1sIHx8IHRydWUKICBhZGIgZ2V0LXN0YXRlIHx8IHRydWUKICB0aW1lb3V0IDMwcyBhZGIgbG9nY2F0IC1iIGFsbCAtZCB8IHRhaWwgLTMwMCB8fCB0cnVlCiAgZXhpdCA3MApmaQplY2hvICJFbXVsYXRvciBpcyBBREItb25saW5lIGFuZCBib290LWNvbXBsZXRlLiIKYWRiIHNoZWxsIGdldHByb3Agcm8uYnVpbGQuZmluZ2VycHJpbnQKYWRiIHNoZWxsIGdldHByb3Agcm8uYnVpbGQudmVyc2lvbi5zZGsKYWRiIHNoZWxsIGRmIC1oIC9kYXRhCiMgRG8gbm90IG11dGF0ZSByYWRpb3Mgb3IgcnVuIGV4cGVuc2l2ZSBkdW1wc3lzIGNhbGxzIGJlZm9yZSBKVW5pdC4KIyBLZWVwIHRoZSBHcmFkbGUgZXhpdCBjb2RlIGF1dGhvcml0YXRpdmU7IGRpYWdub3N0aWNzIG11c3Qgbm90IG1hc2sgaXQuCnNldCArZQouL2dyYWRsZXcgY29ubmVjdGVkRGVidWdBbmRyb2lkVGVzdCAtUHdoaXNwZXJBYmlzPXg4Nl82NCAtLW5vLWRhZW1vbiAtLXN0YWNrdHJhY2UKdGVzdF9leGl0PSQ/CnRpbWVvdXQgMzBzIGFkYiBsb2djYXQgLWIgYWxsIC1kID4gIiRSVU5ORVJfVEVNUC9hbmRyb2lkLWVtdWxhdG9yLWxvZ2NhdC50eHQiIDI+L2Rldi9udWxsCmxvZ2NhdF9leGl0PSQ/CmlmIFsgIiRsb2djYXRfZXhpdCIgLW5lIDAgXTsgdGhlbgogIGVjaG8gIkxvZ2NhdCBjYXB0dXJlIHVuYXZhaWxhYmxlIChleGl0ICRsb2djYXRfZXhpdCk7IHByZXNlcnZpbmcgdGVzdCBleGl0ICR0ZXN0X2V4aXQuIgplbHNlCiAgZWNobyAiU2F2ZWQgZW11bGF0b3IgbG9nY2F0IHRvICRSVU5ORVJfVEVNUC9hbmRyb2lkLWVtdWxhdG9yLWxvZ2NhdC50eHQiCmZpCmV4aXQgIiR0ZXN0X2V4aXQiCg==' | base64 -D | bash)"
       - name: Verify all nine instrumentation tests executed
         if: success()
         shell: bash
