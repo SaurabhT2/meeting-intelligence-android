@@ -48,10 +48,11 @@ jobs:
           if-no-files-found: error
 
   emulator-acceptance:
-    # Run the x86_64 emulator on Linux/KVM. Avoid the macOS host path that
-    # showed repeated ADB disconnects and system-service stalls in runs 424-425.
+    # Use the same macOS Intel host family as the previously successful
+    # 9/9 instrumentation runs. Linux hosted runners lack the required
+    # hardware acceleration in this workflow configuration.
     needs: build
-    runs-on: ubuntu-24.04
+    runs-on: macos-15-intel
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
@@ -126,7 +127,7 @@ jobs:
           cores: 2
           script: |
             set -uo pipefail
-            echo "Emulator host: Linux x86_64 / GitHub-hosted runner"
+            echo "Emulator host: macOS Intel / GitHub-hosted runner"
             adb devices -l
             ready=0
             for attempt in $(seq 1 120); do
